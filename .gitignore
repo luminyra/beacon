@@ -1,0 +1,4 @@
+/bin/
+/beacon
+/beacon.toml
+.env

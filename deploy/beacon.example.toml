@@ -1,0 +1,23 @@
+env = "prod"
+issuer = "https://auth.example.org"
+mast = "http://127.0.0.1:18084"
+
+[http]
+addr = "127.0.0.1:18094"
+
+[database]
+# Set BEACON_DATABASE_URL in the service environment or set url here.
+url = ""
+
+[[apps]]
+id = "example"
+admin_app = "example"
+admin_role = "beacon_admin"
+public_url = "https://go.example.org"
+destinations = ["https://www.example.org/", "https://app.example.org/welcome"]
+attribution = "last"
+events = ["landing", "download", "first_open"]
+conversions = ["activated"]
+mast_key = ""
+conversion_key = ""
+ward_webhook_secrets = []
