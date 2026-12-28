@@ -1,0 +1,111 @@
+// Package api implements Beacon's inbound HTTP port, translating HTTP requests
+// and responses to application Commands and Queries.
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"github.com/luminyra/beacon/internal/application/campaigns"
+	"github.com/luminyra/beacon/internal/domain/campaign"
+)
+
+// Authenticator verifies a Ward bearer token on an incoming HTTP request.
+type Authenticator interface {
+	Authenticate(r *http.Request) (campaign.Identity, error)
+}
+
+type server struct {
+	commands  *campaigns.Commands
+	queries   *campaigns.Queries
+	auth      Authenticator
+	deletions http.Handler
+}
+
+type endpoint func(http.ResponseWriter, *http.Request) error
+
+// NewHandler constructs Beacon's HTTP mux for all public, internal and admin routes.
+func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth Authenticator, deletions http.Handler) http.Handler {
+	s := &server{
+		commands:  commands,
+		queries:   queries,
+		auth:      auth,
+		deletions: deletions,
+	}
+	mux := http.NewServeMux()
+	if s.deletions != nil {
+		mux.Handle("POST /internal/v1/ward", s.deletions)
+	}
+	for route, fn := range map[string]endpoint{
+		"GET /readyz":                              s.readyz,
+		"GET /r/{code}":                            s.redirect,
+		"POST /beacon/v1/events":                   s.track,
+		"POST /beacon/v1/bind":                     s.bind,
+		"POST /beacon/v1/share":                    s.share,
+		"POST /beacon/v1/forget":                   s.forget,
+		"POST /internal/v1/apps/{app}/conversions": s.convert,
+		"GET /v1/admin/enrollments":                s.enroll,
+		"POST /v1/admin/enrollments":               s.enroll,
+		"GET /v1/admin/operator":                   s.operator,
+		"GET /v1/admin/catalog":                    s.catalog,
+		"GET /v1/admin/summary":                    s.summary,
+		"GET /v1/admin/state":                      s.state,
+		"POST /v1/admin/{action}":                  s.adminAction,
+	} {
+		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			r.Body = http.MaxBytesReader(w, r.Body, 16384)
+			if err := fn(w, r); err != nil {
+				status, msg := mapError(err)
+				if status == http.StatusServiceUnavailable {
+					slog.Error("request failed", "route", route, "type", campaigns.ErrorType(err))
+				}
+				_ = respond(w, status, map[string]string{"error": msg})
+			}
+		})
+	}
+	return mux
+}
+
+func (s *server) readyz(_ http.ResponseWriter, r *http.Request) error {
+	return s.queries.Ready(r.Context())
+}
+
+func mapError(err error) (int, string) {
+	switch {
+	case errors.Is(err, campaign.ErrInvalid):
+		return http.StatusBadRequest, campaign.ErrInvalid.Error()
+	case errors.Is(err, campaign.ErrConflict):
+		return http.StatusConflict, campaign.ErrConflict.Error()
+	case errors.Is(err, campaign.ErrUnavailable):
+		return http.StatusNotFound, campaign.ErrUnavailable.Error()
+	case errors.Is(err, campaign.ErrForbidden):
+		return http.StatusForbidden, campaign.ErrForbidden.Error()
+	case errors.Is(err, campaign.ErrUnauthorized):
+		return http.StatusUnauthorized, campaign.ErrUnauthorized.Error()
+	case errors.Is(err, campaign.ErrDownstream):
+		return http.StatusBadGateway, campaign.ErrDownstream.Error()
+	default:
+		return http.StatusServiceUnavailable, "service unavailable"
+	}
+}
+
+func respond(w http.ResponseWriter, status int, x any) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(x)
+	return nil
+}
+
+func readJSON(r *http.Request, x any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if d.Decode(x) != nil || d.Decode(new(any)) != io.EOF {
+		return campaign.ErrInvalid
+	}
+	return nil
+}

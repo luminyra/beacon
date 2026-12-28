@@ -28,6 +28,19 @@ func TestNativeConfiguration(t *testing.T) {
 	}
 }
 
+func TestEnrollmentTOML(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "beacon.toml")
+	t.Setenv("BEACON_DATABASE_URL", "postgres://test")
+	body := "[enrollment]\nadmin_app='ops'\nrole='beacon_provision'\n[[enrollment.targets]]\nid='shop'\nadmin_role='campaigns'\ndestinations=['https://shop.example/']\n"
+	if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfig(file)
+	if err != nil || len(cfg.Apps) != 0 || cfg.Enrollment.AdminApp != "ops" || cfg.Enrollment.Role != "beacon_provision" || len(cfg.Enrollment.Targets) != 1 || cfg.Enrollment.Targets[0].ID != "shop" {
+		t.Fatal("nested enrollment configuration did not decode", err)
+	}
+}
+
 // A broken configuration must never be advertised to tug or systemd.
 func TestRefusedStartupDoesNotNotify(t *testing.T) {
 	// The macOS Unix socket path limit also applies to the test directory.

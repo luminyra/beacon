@@ -2,6 +2,7 @@ package beacon
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
@@ -13,27 +14,37 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/luminyra/beacon/internal/domain/campaign"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/seal"
 )
 
 func TestPolicies(t *testing.T) {
 	for _, dst := range []string{"http://foo.test", "https://user@foo.test", "//foo.test", "https://a.test/?invite=x", "https://a.test/#secret", "https://a.test/\\evil"} {
-		if safeURL(dst, false) {
+		if campaign.SafeURL(dst, false) {
 			t.Error(dst)
 		}
 	}
 	now := time.Now().UTC()
-	if !live("active", now.Format(time.RFC3339Nano), "", now) || live("active", "", now.Format(time.RFC3339Nano), now) || live("paused", "", "", now) || validStatus("active", "revoked") {
+	if !campaign.IsLive("active", now.Format(time.RFC3339Nano), "", now) || campaign.IsLive("active", "", now.Format(time.RFC3339Nano), now) || campaign.IsLive("paused", "", "", now) || campaign.ValidStatusTransition("active", "revoked") {
 		t.Fatal("lifecycle")
 	}
 	cfg := Config{Env: "prod", Mast: "https://analytics.test", Apps: []App{{ID: "demo", PublicURL: "https://go.test", Destinations: []string{"https://test.test/"}, ConversionKey: strings.Repeat("a", 32), MastKey: "mk_test", Events: []string{"landing"}, Conversions: []string{"landing"}}}}
-	if cfg.validate() == nil {
+	if cfg.Validate() == nil {
 		t.Fatal("accepted overlap between public events and trusted facts")
 	}
 }
 
-func TestCampaign(t *testing.T) {
+type testServer struct {
+	service    *Service
+	app        App
+	hookSecret hail.Secret
+	request    func(method, path, auth string, in any, status int) map[string]any
+	signer     *seal.Signer
+}
+
+func newTestServer(t *testing.T) testServer {
+	t.Helper()
 	dsn := os.Getenv("BEACON_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set BEACON_TEST_DATABASE_URL to use an isolated PostgreSQL schema")
@@ -43,19 +54,24 @@ func TestCampaign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
-	ns := "qa_" + strings.ToLower(strings.ReplaceAll(code(), "-", "_"))
+	t.Cleanup(pool.Close)
+	ns := "qa_" + strings.ToLower(strings.ReplaceAll(campaign.NewCode(), "-", "_"))
 	if _, err = pool.Exec(ctx, "CREATE SCHEMA "+ns); err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Exec(ctx, "DROP SCHEMA "+ns+" CASCADE")
+	t.Cleanup(func() {
+		_, err := pool.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+ns+" CASCADE")
+		if err != nil {
+			t.Error(err)
+		}
+	})
 	settings := pool.Config()
 	settings.ConnConfig.RuntimeParams["search_path"] = ns
 	db, err := pgxpool.NewWithConfig(ctx, settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	mast := os.Getenv("BEACON_TEST_MAST")
 	key := "mk_demo"
 	if mast != "" {
@@ -79,7 +95,7 @@ func TestCampaign(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := httptest.NewServer(ring.Handler(time.Minute))
-	defer keys.Close()
+	t.Cleanup(keys.Close)
 	signer, err := seal.NewSigner(seal.SignerConfig{Issuer: keys.URL, Keys: ring, Type: seal.AccessTokenType})
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +140,15 @@ func TestCampaign(t *testing.T) {
 		}
 		return out
 	}
+	return testServer{s, a, hookSecret, request, signer}
+}
+
+func TestCampaign(t *testing.T) {
+	srv := newTestServer(t)
+	s, a, hookSecret, request := srv.service, srv.app, srv.hookSecret, srv.request
+	handler := s.Handler()
+	ctx, db := t.Context(), s.db
+	type obj = map[string]any
 	const scope = "?app_id=demo&env=prod"
 	admin := func(kind string, x any, status int) obj {
 		t.Helper()
@@ -151,14 +176,14 @@ func TestCampaign(t *testing.T) {
 	admin("campaigns", c, 200)
 	dst, _ := url.Parse(request("GET", route, "", nil, 302)["location"].(string))
 	touch := dst.Query().Get("bc")
-	if dst.Host != "app.example" || !codePattern.MatchString(touch) {
+	if dst.Host != "app.example" || !campaign.ValidCode(touch) {
 		t.Fatal("redirect")
 	}
 	for _, e := range []string{"landing", "landing", "download"} {
 		request("POST", "/beacon/v1/events", "", obj{"event": e, "platform": "web", "touch": touch}, 204)
 	}
 	request("POST", "/beacon/v1/events", "", obj{"event": "adopted", "platform": "web", "touch": touch}, 400)
-	user := "test-" + code()
+	user := "test-" + campaign.NewCode()
 	if file := os.Getenv("BEACON_TEST_WARD"); file != "" {
 		if err := exec.CommandContext(ctx, file, user, time.Now().UTC().Format(time.RFC3339Nano)).Run(); err != nil {
 			t.Fatal(err)
@@ -167,7 +192,7 @@ func TestCampaign(t *testing.T) {
 	for _, who := range []string{"inviter", user, user, "another"} {
 		request("POST", "/beacon/v1/bind", who, obj{"touch": touch}, 204)
 	}
-	conversion := obj{"id": code(), "subject": user, "event": "adopted", "occurred_at": time.Now()}
+	conversion := obj{"id": campaign.NewCode(), "subject": user, "event": "adopted", "occurred_at": time.Now()}
 	const endpoint = "/internal/v1/apps/demo/conversions"
 	request("POST", endpoint, user, conversion, 401)
 	for range 2 {

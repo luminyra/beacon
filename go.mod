@@ -10,6 +10,7 @@ require (
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/ward/event v0.5.0
 	github.com/luminyra/ward/sdk v0.11.0
+	github.com/luminyra/writ v0.5.0
 )
 
 require (

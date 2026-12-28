@@ -21,3 +21,20 @@ conversions = ["activated"]
 mast_key = ""
 conversion_key = ""
 ward_webhook_secrets = []
+
+# Optional. Provisioners can activate only the exact targets prepared here.
+# This audience is a trusted operator sign-in app, not a tenant app.
+# [enrollment]
+# admin_app = "operator-console"
+# role = "beacon_provision"
+#
+# [[enrollment.targets]]
+# id = "second-shop"
+# admin_app = "operator-console"
+# admin_role = "second_shop_campaigns"
+# public_url = "https://go.second-shop.example.org"
+# destinations = ["https://second-shop.example.org/"]
+# mast_key = ""        # dedicated Mast publish key for this app and environment
+# conversion_key = ""  # independent high-entropy secret of at least 32 bytes
+# events = ["landing"]
+# conversions = ["activated"]

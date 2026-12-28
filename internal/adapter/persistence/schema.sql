@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS beacon_resources (
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS beacon_catalog ON beacon_resources(app,env,created_at);
+CREATE INDEX IF NOT EXISTS beacon_catalog_page ON beacon_resources(app,env,kind,created_at,id);
 CREATE TABLE IF NOT EXISTS beacon_shares (
   code text PRIMARY KEY, link text NOT NULL REFERENCES beacon_resources(id),
   inviter text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
@@ -28,3 +29,12 @@ CREATE TABLE IF NOT EXISTS beacon_delivery (
 );
 CREATE INDEX IF NOT EXISTS beacon_due ON beacon_delivery(env,due) WHERE due IS NOT NULL;
 CREATE INDEX IF NOT EXISTS beacon_touch_delivery ON beacon_delivery(touch);
+
+-- Activation is scoped to a deployment and an explicitly prepared app. Keep
+-- the original delegation and actor, never a downstream credential.
+CREATE TABLE IF NOT EXISTS beacon_enrollments (
+  issuer text NOT NULL, env text NOT NULL, app text NOT NULL,
+  admin_app text NOT NULL, admin_role text NOT NULL,
+  enrolled_by text NOT NULL, enrolled_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(issuer,env,app)
+);

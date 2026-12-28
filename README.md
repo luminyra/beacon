@@ -1,3 +1,5 @@
+<img align="right" src="https://images.luminyra.dev/luminyra/github/beacon/logo-v5.webp" alt="Beacon" width="96" height="96">
+
 # Beacon
 
 Beacon issues short links for campaigns, tracks opt-in visits and attributes
@@ -5,6 +7,10 @@ verified outcomes. It serves multiple Ward apps in one environment. Each
 app supplies its own event vocabulary, credentials, destinations and role.
 Deck renders and exports QR codes locally. Mast owns identity aliases and
 aggregate reports. The destination service still authorizes every resource.
+
+[Documentation](https://luminyra.dev/en/docs/beacon/)
+
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/beacon/cover.webp" alt="A red and white lighthouse above the waves." width="640"></p>
 
 ## Run
 
@@ -23,7 +29,7 @@ bin/beacon -config /etc/beacon/beacon.toml
 
 From the Luminyra workspace, use `tug up beacon` for local development. On a systemd host, install the private config in `/etc/beacon/beacon.toml` and optional environment settings in `/etc/beacon/beacon.env`. After publication, `tug deploy beacon <revision> <host>` previews the native binary deployment. The revision must be available on origin/main. The service uses srv to notify the supervisor after the database schema is ready and HTTP has bound its port.
 
-Startup applies the additive [schema](internal/beacon/schema.sql). The
+Startup applies the additive [schema](internal/adapter/persistence/schema.sql). The
 database user needs schema creation privileges for bootstrap. Health checks
 use GET /readyz. Restrict
 the admin and internal APIs to the console and trusted services respectively.
@@ -51,7 +57,40 @@ paths, query strings, tokens and request bodies out of logs.
    dates and shareability. A paused link rejects new redirects, while
    already acquired touches retain their attribution window.
 
+### Activate a prepared app from Deck
+
+Existing `[[apps]]` entries stay active. To let operators activate additional
+apps at runtime, use the optional enrollment section in the [example TOML](deploy/beacon.example.toml).
+Set `enrollment.admin_app` to a dedicated Ward operator sign-in audience and
+`enrollment.role` to its application-level provisioning role. Grant that role
+to the people who should activate prepared apps. A tenant app cannot be the
+provisioning audience. Campaign management remains a separate role. A signed
+machine token or a bearer for a different audience cannot activate an app.
+
+Prepare one `[[enrollment.targets]]` per eligible Ward app. The deployment
+administrator verifies the app ID and supplies its own Mast publisher key,
+conversion secret, management delegation, stable public URL and allowed
+destinations. These profiles use the same validation as static apps. Target
+IDs, Mast keys and conversion keys cannot be reused. A prepared target’s Ward webhook secrets must also be unique to that app. Do not copy a profile's
+keys from another app. New installations can start with prepared targets
+alone. Without this optional section no caller has provisioning authority.
+
+Deploy the same private configuration to every replica. Preparing a new target
+or rotating credentials requires reloading the configuration by restarting
+Beacon. Activating an already prepared target from Deck is immediate across
+replicas and survives restarts. PostgreSQL stores the issuer, environment,
+target app ID, management audience/role, approving user and activation time.
+No secrets or URLs enter this record. A stale activation cannot enable a
+profile with a changed management audience or role. In that case a deployment
+administrator must review the change and remove the old enrollment record
+before activating again. Removing the target from configuration stops serving
+it. Removing the corresponding database row additionally requires fresh
+approval if the same profile is reintroduced. A static app is managed solely
+by its deployment configuration.
+
 ## HTTP contract
+
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/beacon/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/beacon/demo.webp" alt="A Spring launch short link connects an opt-in visit to a registration verified by Ward." width="840"></a></p>
 
 | Method and path | Caller and result |
 | --- | --- |
@@ -61,10 +100,25 @@ paths, query strings, tokens and request bodies out of logs.
 | POST /beacon/v1/bind | Ward user, JSON with touch. The first non-inviter user claims it once. The reply never reveals who claimed it. |
 | POST /beacon/v1/forget | Ward user. Deletes own touches, pending deliveries and personal links, and removes inviter references. Mast history is separate. |
 | POST /internal/v1/apps/{app}/conversions | Private bearer credential. JSON with id, subject, event and occurred_at in RFC3339. Supply a stable app-wide fact ID per event name. Returns 204 even without a matching touch. |
-| GET /v1/admin/operator | Ward operator. Returns allowed apps, environment, destinations and configured events. Pass app_id to select an app. |
+| GET /v1/admin/operator | Ward operator. Returns allowed apps, environment, destinations and configured events. Pass app_id to select an app. A human provisioner also sees can_enroll=true and may have an empty apps list. Provisioning alone exposes no campaigns, destinations or events. |
+| GET /v1/admin/enrollments?app_id={id} | Human provisioner receives enabled and can_enroll for that exact target. Its campaign operator can read enabled status only after activation. Other callers receive 403. |
+| POST /v1/admin/enrollments | Human provisioner. Body contains only app_id. Optional query app_id must match. Activates the corresponding prepared profile and returns enabled=true. Repeating activation is idempotent. Unknown or static targets cannot be written. Conflicting stored delegation returns 409. |
 | GET /v1/admin/state | Catalog for app_id and env. Personal links and identities are never listed. |
+| GET /v1/admin/summary | Counts of campaigns, channels, placements and links for app_id and env, plus eligible_campaigns (campaigns available for new links). |
+| GET /v1/admin/catalog | One page of the requested kind in app_id and env, with related campaigns, placements and channels referenced by the page. |
 | POST /v1/admin/{kind} | Full object for campaigns, channels, placements or links. Omit id to create. Requires app_id and env. |
 | POST /v1/admin/funnel | Report for app_id and env. Body contains startTime, endTime, steps, optional campaign, channel, placement, link, referral and attribution. |
+
+For catalog pages, pass `kind` (campaigns, channels, placements or links) and
+optionally `q` for a case-insensitive substring of the name or ID. The ID
+of a link is its short code. Pass `id` for an exact lookup. Placements and
+links accept `channel`. Links also accept `campaign` and `placement`. Use
+`eligible=true` on campaigns to exclude revoked ones, or `active=true` on
+links to select codes whose link and campaign are active and in their time
+windows. Each links page includes `active_count` over all matching pages.
+The default `limit` is 20 (maximum 100). Results are ordered by creation
+time, then ID. Send `next_cursor` as `cursor` with the same scope and filters
+to continue. The final page omits `next_cursor`.
 
 The reporting interval is half-open and at most 93 days. The 1–12 ordered
 steps return event count, distinct visitors and visitors reaching the step
