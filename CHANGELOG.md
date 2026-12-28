@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-29
+
+Released as `v0.2.0`.
+
+- Let Ward operators activate prepared apps and report campaign conversions through Mast.
+
 ## [0.1.0] - 2026-12-28
 
 Released as `v0.1.0`.
