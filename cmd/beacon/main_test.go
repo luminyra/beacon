@@ -69,3 +69,41 @@ func TestRefusedStartupDoesNotNotify(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDatabaseOverrideAndHTTPDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "beacon.toml")
+	if err := os.WriteFile(path, []byte("[database]\nurl='postgres://file'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BEACON_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "unused"))
+	for _, env := range []string{"", "postgres://override"} {
+		t.Setenv("BEACON_DATABASE_URL", env)
+		want := env
+		if want == "" {
+			want = "postgres://file"
+		}
+		cfg, err := readConfig(path)
+		if err != nil || cfg.Database.URL != want || cfg.HTTP.Addr != "127.0.0.1:18094" {
+			t.Fatalf("database override or HTTP default changed: %v", err)
+		}
+	}
+}
+
+func TestInvalidSettingsNeverReturnSecrets(t *testing.T) {
+	t.Setenv("BEACON_DATABASE_URL", "postgres://private-secret")
+	path := filepath.Join(t.TempDir(), "beacon.toml")
+	for _, body := range []string{
+		"[http]\naddr=''",
+		"[http]\naddr=42",
+		"[[enrollment.targets]]\nprivate-secret='unexpected'",
+		"[[apps]]\nprivate-secret='unexpected'",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := readConfig(path)
+		if err == nil || strings.Contains(err.Error(), "private-secret") || cfg.Database.URL != "" {
+			t.Fatal("expected secret-free rejection")
+		}
+	}
+}

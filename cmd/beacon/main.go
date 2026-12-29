@@ -9,19 +9,24 @@ import (
 	"os"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luminyra/beacon/internal/beacon"
+	"github.com/luminyra/codec/toml"
+	"github.com/luminyra/conf"
 	"github.com/luminyra/srv"
 )
 
+// Config keeps loading separate from the domain validation and normalization
+// performed by beacon.New. conf.Load calls promoted Validate methods.
+type Config beacon.Config
+
 type settings struct {
-	beacon.Config
+	Config
 	Database struct {
-		URL string `toml:"url"`
+		URL string `toml:"url" env:"BEACON_DATABASE_URL" required:"true" secret:"true"`
 	} `toml:"database"`
 	HTTP struct {
-		Addr string `toml:"addr"`
+		Addr string `toml:"addr" default:"127.0.0.1:18094" required:"true"`
 	} `toml:"http"`
 }
 
@@ -32,21 +37,17 @@ func main() {
 }
 
 func readConfig(path string) (settings, error) {
-	var cfg settings
-	cfg.HTTP.Addr = "127.0.0.1:18094"
-	info, err := toml.DecodeFile(path, &cfg)
-	// Parser diagnostics can contain the source line, including a credential.
+	// Only a nonempty BEACON_DATABASE_URL overrides the private file.
+	cfg, err := conf.Load[settings](conf.File(path, toml.Unmarshal), conf.Lookup("", func(key string) (string, bool) {
+		value := os.Getenv(key)
+		return value, key == "BEACON_DATABASE_URL" && value != ""
+	}))
 	if err != nil {
-		return cfg, errors.New("cannot read Beacon TOML configuration")
-	}
-	if len(info.Undecoded()) != 0 {
-		return cfg, errors.New("unknown Beacon configuration field")
-	}
-	if url := os.Getenv("BEACON_DATABASE_URL"); url != "" {
-		cfg.Database.URL = url
-	}
-	if cfg.Database.URL == "" || cfg.HTTP.Addr == "" {
-		return cfg, errors.New("database URL and HTTP listen address are required")
+		if field, ok := errors.AsType[*conf.FieldError](err); ok && field.Source == "required" {
+			return settings{}, errors.New("database URL and HTTP listen address are required")
+		}
+		// Do not expose file paths, credentials or untrusted configuration keys.
+		return settings{}, errors.New("cannot read Beacon TOML configuration")
 	}
 	return cfg, nil
 }
@@ -61,7 +62,7 @@ func run(ctx context.Context, path string) error {
 		return srv.UsageError(errors.New("invalid database settings"))
 	}
 	defer db.Close()
-	svc, err := beacon.New(ctx, db, cfg.Config)
+	svc, err := beacon.New(ctx, db, beacon.Config(cfg.Config))
 	// Connection errors can contain the DSN. Keep the startup log secret-free.
 	if err != nil {
 		return errors.New("cannot initialize Beacon: check app configuration, database access and schema permissions")

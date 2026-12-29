@@ -16,7 +16,9 @@ aggregate reports. The destination service still authorizes every resource.
 
 Use Go 1.27 and a dedicated PostgreSQL database. Copy
 [the example](deploy/beacon.example.toml) outside the checkout, restrict its
-permissions and supply real values. Each app needs a Mast publish key and an
+permissions and supply real values. Match the case of the TOML keys in the
+example. Unknown keys and malformed TOML produce the same redacted error.
+Each app needs a Mast publish key and an
 independent high-entropy conversion secret of at least 32 bytes. Do not put
 either in Deck or a client. Keep the config readable only by the operator and service account. Use a different
 credential set per environment.
@@ -29,10 +31,12 @@ bin/beacon -config /etc/beacon/beacon.toml
 
 From the Luminyra workspace, use `tug up beacon` for local development. On a systemd host, install the private config in `/etc/beacon/beacon.toml` and optional environment settings in `/etc/beacon/beacon.env`. After publication, `tug deploy beacon <revision> <host>` previews the native binary deployment. The revision must be available on origin/main. The service uses srv to notify the supervisor after the database schema is ready and HTTP has bound its port.
 
-Startup applies the additive [schema](internal/adapter/persistence/schema.sql). The
-database user needs schema creation privileges for bootstrap. Health checks
-use GET /readyz. Restrict
-the admin and internal APIs to the console and trusted services respectively.
+Startup applies [versioned migrations](internal/adapter/persistence/migrations)
+through Cask. The first migration also works on an existing Beacon database.
+The database user needs permission to create objects in the target schema.
+Keep `cask_migrations` private to Beacon. Subsequent starts check the migration
+history and stop on a conflict. Health checks use `GET /readyz`. Restrict the
+admin and internal APIs to the console and trusted services respectively.
 The public gateway must forward the original Authorization header on user
 requests. Apply per-IP limits and CORS for approved origins there. Keep full
 paths, query strings, tokens and request bodies out of logs.
