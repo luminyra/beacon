@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+Released as `v0.3.0`.
+
+### Changed
+
+- Apply versioned Cask migrations to existing and new databases. Keep the migration table private to Beacon.
+- Check TOML keys case-sensitively and redact parser errors.
+- Limit JSON payloads and use shared Ward user checks.
+
 ## [0.2.1] - 2026-12-29
 
 Released as `v0.2.1`.
