@@ -40,6 +40,11 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 		mux.Handle("POST /internal/v1/ward", s.deletions)
 	}
 	for route, fn := range map[string]endpoint{
+		"GET /v1/admin/invitations":                         s.invitationAdmin,
+		"POST /v1/admin/invitations":                        s.invitationAdmin,
+		"POST /v1/admin/invitations/{id}/revoke":            s.invitationAdmin,
+		"GET /v1/admin/invitations/{id}/redemptions":        s.invitationAdmin,
+		"POST /internal/v1/apps/{app}/invitations/{action}": s.invitationInternal,
 		"GET /readyz":                              s.readyz,
 		"GET /r/{code}":                            s.redirect,
 		"POST /beacon/v1/events":                   s.track,
@@ -58,7 +63,11 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			r.Body = http.MaxBytesReader(w, r.Body, 16384)
+			limit := int64(16384)
+			if r.PathValue("action") == "import" && r.PathValue("app") != "" {
+				limit = 4 << 20
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if err := fn(w, r); err != nil {
 				status, msg := mapError(err)
 				if status == http.StatusServiceUnavailable {
@@ -79,6 +88,8 @@ func mapError(err error) (int, string) {
 	switch {
 	case errors.Is(err, campaign.ErrInvalid):
 		return http.StatusBadRequest, campaign.ErrInvalid.Error()
+	case errors.Is(err, campaign.ErrInvitationConflict):
+		return http.StatusConflict, campaign.ErrInvitationConflict.Error()
 	case errors.Is(err, campaign.ErrConflict):
 		return http.StatusConflict, campaign.ErrConflict.Error()
 	case errors.Is(err, campaign.ErrUnavailable):

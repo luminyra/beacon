@@ -21,6 +21,10 @@ conversions = ["activated"]
 mast_key = ""
 conversion_key = ""
 ward_webhook_secrets = []
+# Optional, independent secrets per app and environment (at least 32 bytes).
+# invitation_key = ""          # Ward admission only
+# invitation_service_key = ""  # trusted application backend only
+# invitation_prefix = ""       # legacy five-symbol format, e.g. "AHA"
 
 # Optional. Provisioners can activate only the exact targets prepared here.
 # This audience is a trusted operator sign-in app, not a tenant app.

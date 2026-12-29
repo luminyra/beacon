@@ -11,6 +11,7 @@ import (
 
 // CommandDeps wires all outbound ports needed by Beacon's write commands.
 type CommandDeps struct {
+	Invitations InvitationStore
 	Config      campaign.Config
 	Resources   ResourceStore
 	Enrollments EnrollmentStore
@@ -26,6 +27,7 @@ type CommandDeps struct {
 
 // Commands holds every state-mutating use case as a typed writ.Command handler.
 type Commands struct {
+	Invitation       writ.Command[InvitationRequest, any]
 	SaveResource     writ.Command[SaveResourceCmd, any]
 	EnrollApp        writ.Command[EnrollAppCmd, EnrollAppResult]
 	RecordRedirect   writ.Command[RecordRedirectCmd, RecordRedirectResult]
@@ -64,6 +66,7 @@ func NewCommands(deps CommandDeps) *Commands {
 	}
 
 	return &Commands{
+		Invitation: writ.NewCommand("beacon.Invitation", invitationHandler{resolver, deps.Invitations, now}, txLayers...),
 		SaveResource: writ.NewCommand("beacon.SaveResource",
 			saveResourceHandler{resolver: resolver, resources: deps.Resources, newCode: newCode}, txLayers...),
 		EnrollApp: writ.NewCommand("beacon.EnrollApp",

@@ -65,7 +65,7 @@ func newTestServer(t *testing.T) testServer {
 	} else {
 		mast = "http://localhost:1"
 	}
-	a := App{ID: "demo", PublicURL: "https://go.example", Destinations: []string{"https://www.example/start", "https://app.example"}, ConversionKey: strings.Repeat("b", 32), MastKey: key, Events: []string{"landing", "download"}, Conversions: []string{"adopted"}}
+	a := App{ID: "demo", InvitationPrefix: "AHA", InvitationKey: strings.Repeat("r", 32), InvitationServiceKey: strings.Repeat("is", 16), PublicURL: "https://go.example", Destinations: []string{"https://www.example/start", "https://app.example"}, ConversionKey: strings.Repeat("b", 32), MastKey: key, Events: []string{"landing", "download"}, Conversions: []string{"adopted"}}
 	hookSecret := hail.NewSecret()
 	a.WardWebhookSecrets = []string{hookSecret.Encode()}
 	keypair, err := seal.GenerateKey("ES256")

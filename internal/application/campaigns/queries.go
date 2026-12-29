@@ -9,14 +9,16 @@ import (
 
 // Queries implements all read-only use cases directly without writ command wrappers.
 type Queries struct {
-	resolver  appResolver
-	resources ResourceStore
-	health    HealthChecker
-	analytics AnalyticsClient
+	invitations InvitationStore
+	resolver    appResolver
+	resources   ResourceStore
+	health      HealthChecker
+	analytics   AnalyticsClient
 }
 
 // QueryDeps wires the read-side ports for Queries.
 type QueryDeps struct {
+	Invitations InvitationStore
 	Config      campaign.Config
 	Resources   ResourceStore
 	Enrollments EnrollmentStore
@@ -27,10 +29,11 @@ type QueryDeps struct {
 // NewQueries constructs Beacon's read-side query facade.
 func NewQueries(deps QueryDeps) *Queries {
 	return &Queries{
-		resolver:  appResolver{cfg: deps.Config, enrollments: deps.Enrollments},
-		resources: deps.Resources,
-		health:    deps.Health,
-		analytics: deps.Analytics,
+		invitations: deps.Invitations,
+		resolver:    appResolver{cfg: deps.Config, enrollments: deps.Enrollments},
+		resources:   deps.Resources,
+		health:      deps.Health,
+		analytics:   deps.Analytics,
 	}
 }
 

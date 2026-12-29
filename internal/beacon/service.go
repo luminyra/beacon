@@ -59,6 +59,7 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 
 	queries := campaigns.NewQueries(campaigns.QueryDeps{
 		Config:      cfg,
+		Invitations: store,
 		Resources:   store,
 		Enrollments: store,
 		Health:      store,
@@ -66,6 +67,7 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 	})
 	commands := campaigns.NewCommands(campaigns.CommandDeps{
 		Config:      cfg,
+		Invitations: store,
 		Resources:   store,
 		Enrollments: store,
 		Traffic:     store,

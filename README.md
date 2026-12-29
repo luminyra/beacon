@@ -156,3 +156,80 @@ BEACON_TEST_WARD (a fixture executable taking a subject and timestamp).
 These fixtures write only to disposable installations. Tests use a local
 signer and real Ward verification, and cover replay, scope, link lifecycle,
 referral filters and ordered outcomes.
+
+## Registration invitations
+
+Registration eligibility is separate from referral links and attribution.
+Beacon stores capacity and redemptions per deployment environment and app.
+Ward owns account creation. Application backends own contact relationships,
+private invitee hints and user-facing policy. No public Beacon route accepts
+a registration code.
+
+Configure separate high-entropy Bearer secrets of at least 32 bytes for each
+app and environment. Ward uses `invitation_key`. Only the trusted application
+backend receives `invitation_service_key`. An empty key disables that class of
+internal requests. Keep internal routes private, protect transport and
+rate-limit public registration and preview attempts upstream. Never expose
+service keys to clients, log request bodies or put codes in query strings.
+
+Codes default to twelve symbols. For an existing five-symbol deployment set
+`invitation_prefix = "AHA"` before importing or issuing codes. Keep this
+setting stable. Beacon normalizes case and separators, accepts the suffix alone,
+and stores the lowercase SHA-256 hex digest of the full canonical code and its
+last two symbols. Short legacy codes have limited entropy. Protect database
+backups accordingly.
+
+### Operators
+
+Use the existing Ward admin audience and role with `app_id` and `env` query
+parameters on each route. Times are RFC 3339. Pages have `items` and
+`nextCursor`. Pass the latter back as `cursor` until empty. Pages use
+lexicographic ID order, with a default limit of 50 and maximum of 100.
+
+- POST `/v1/admin/invitations` accepts `count` (1–100), optional `maxUses`
+  (1–10000), `expiresAt` (up to 90 days) and `inviterId`. The atomic batch
+  returns `batchId` and `items` with plaintext `code` only on issuance.
+- GET `/v1/admin/invitations` optionally filters by `batchId`. Item fields
+  include `id`, `batchId`, `inviterId`, `admin`, `codeHint`, `maxUses`,
+  `usedCount`, `reservedCount`, `createdAt`, `expiresAt` and `status`
+  (active, expired, exhausted or revoked). Temporary holds reduce available
+  capacity without increasing the confirmed count.
+- POST `/v1/admin/invitations/{id}/revoke` invalidates open reservations.
+- GET `/v1/admin/invitations/{id}/redemptions` returns reserved, released,
+  expired and confirmed attempts, including confirmation timestamps.
+
+### Internal POST /internal/v1/apps/{app}/invitations/{action}
+
+Ward actions use the admission key.
+
+- `reserve` takes `code` and a stable opaque `requestId` unique to one signup.
+  Returns `reservationId`, `inviteId`, `inviterId` and `admin`. Holds expire
+  after ten minutes or at code expiry, whichever comes first. Retry with the
+  same request and code. Start a new request after release or timeout.
+- `confirm` takes `reservationId` and `userId`. A user may redeem once per
+  scope and cannot redeem their own invitation. Same-user retries succeed.
+- `release` takes `reservationId` for an unconfirmed hold. Supply `userId`
+  only to compensate a known database rollback, as a matching confirmation
+  will also be undone. Reconcile uncertain commits before compensating.
+
+The following actions require the application service key. Derive actor
+and admin privileges from authenticated server state.
+
+- `issue` takes `inviterId`, optional `admin`, `maxUses` and `ttlSeconds`.
+  Defaults are one use and 72 hours, with a one-hour minimum. Standard
+  issuers have at most 20 open invitations, 10 uses each and seven days.
+- `list` takes `inviterId`, optional `limit` and `cursor`.
+- `check` takes `code` and returns metadata even for inactive codes. Only
+  a successful Ward reservation and confirmation grant admission.
+- `redeemed` takes `userId` and returns the confirmed reservation identity.
+- `revoke` takes `id`, `inviterId` and optional `admin`. `revokeAll` takes
+  `inviterId`. Configure Ward deletion webhooks for subject erasure.
+- `import` takes one legacy snapshot with `id`, `inviterId`, `admin`,
+  `codeHash`, `codeHint`, `maxUses`, `createdAt`, `expiresAt`, `revoked`
+  and `redemptions` containing `userId` and `confirmedAt`. Freeze old writes,
+  import in a stable order, compare counts and switch all writers together.
+  Identical retries succeed. Conflicting snapshots fail without replacement.
+
+Success returns HTTP 200. Invalid input, missing credentials, forbidden
+scope, missing records and state conflicts use 400, 401, 403, 404 and 409
+respectively. For errors and outages, keep registration closed.
