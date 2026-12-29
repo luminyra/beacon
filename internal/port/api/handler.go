@@ -5,12 +5,12 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/luminyra/beacon/internal/application/campaigns"
 	"github.com/luminyra/beacon/internal/domain/campaign"
+	"github.com/luminyra/trans"
 )
 
 // Authenticator verifies a Ward bearer token on an incoming HTTP request.
@@ -102,9 +102,8 @@ func respond(w http.ResponseWriter, status int, x any) error {
 }
 
 func readJSON(r *http.Request, x any) error {
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if d.Decode(x) != nil || d.Decode(new(any)) != io.EOF {
+	body := trans.JSONBody{DisallowUnknownFields: true}
+	if body.Decode(r.Body, x) != nil {
 		return campaign.ErrInvalid
 	}
 	return nil

@@ -5,13 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"maps"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/luminyra/beacon/internal/domain/campaign"
+	"github.com/luminyra/trans"
 )
 
 // Client sends funnel queries, identity aliases and attributed events to Mast.
@@ -37,11 +37,14 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 
 // Funnel executes a Mast metrics:funnel request for app.
 func (c *Client) Funnel(ctx context.Context, app campaign.App, q campaign.FunnelQuery) (campaign.FunnelResult, error) {
-	var result campaign.FunnelResult
+	var result *campaign.FunnelResult
 	if err := c.post(ctx, app, "metrics:funnel", q, &result); err != nil {
 		return campaign.FunnelResult{}, err
 	}
-	return result, nil
+	if result == nil {
+		return campaign.FunnelResult{}, campaign.ErrDownstream
+	}
+	return *result, nil
 }
 
 // Deliver forwards a single attributed event to Mast, aliasing anonymous and
@@ -112,7 +115,8 @@ func (c *Client) post(ctx context.Context, app campaign.App, path string, reques
 	if res.StatusCode == http.StatusBadRequest {
 		return campaign.ErrInvalid
 	}
-	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(response) != nil {
+	body := trans.JSONBody{MaxBytes: 64 << 10}
+	if res.StatusCode != http.StatusOK || body.Decode(res.Body, response) != nil {
 		return campaign.ErrDownstream
 	}
 	return nil

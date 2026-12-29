@@ -2,7 +2,6 @@ package beacon
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luminyra/beacon/internal/domain/campaign"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/seal"
 )
@@ -45,29 +45,11 @@ type testServer struct {
 
 func newTestServer(t *testing.T) testServer {
 	t.Helper()
-	dsn := os.Getenv("BEACON_TEST_DATABASE_URL")
-	if dsn == "" {
+	if os.Getenv("BEACON_TEST_DATABASE_URL") == "" {
 		t.Skip("set BEACON_TEST_DATABASE_URL to use an isolated PostgreSQL schema")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	ns := "qa_" + strings.ToLower(strings.ReplaceAll(campaign.NewCode(), "-", "_"))
-	if _, err = pool.Exec(ctx, "CREATE SCHEMA "+ns); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, err := pool.Exec(context.WithoutCancel(ctx), "DROP SCHEMA "+ns+" CASCADE")
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	settings := pool.Config()
-	settings.ConnConfig.RuntimeParams["search_path"] = ns
-	db, err := pgxpool.NewWithConfig(ctx, settings)
+	db, err := pgxpool.New(ctx, casktest.URL(t, "BEACON_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

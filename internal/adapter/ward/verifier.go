@@ -35,14 +35,13 @@ func (v *Verifier) Authenticate(r *http.Request) (campaign.Identity, error) {
 	if err != nil {
 		return campaign.Identity{}, campaign.ErrUnauthorized
 	}
-	id, ok := wardsdk.FromContext(ctx)
-	if !ok || id.IsMachine() || id.UserID == "" {
+	id, ok := wardsdk.UserFromContext(ctx)
+	if !ok {
 		return campaign.Identity{}, campaign.ErrForbidden
 	}
 	return campaign.Identity{
-		AppID:   id.AppID,
-		UserID:  id.UserID,
-		Roles:   id.Roles,
-		Machine: id.IsMachine(),
+		AppID:  id.AppID,
+		UserID: id.UserID,
+		Roles:  id.Roles,
 	}, nil
 }

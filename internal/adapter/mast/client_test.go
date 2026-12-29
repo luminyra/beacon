@@ -3,8 +3,10 @@ package mast
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,5 +88,36 @@ func TestClientFunnelAndDeliver(t *testing.T) {
 	badApp := campaign.App{ID: "demo", MastKey: "mk_wrong"}
 	if _, err := client.Funnel(t.Context(), badApp, campaign.FunnelQuery{Steps: []string{"redirect"}}); !errors.Is(err, campaign.ErrDownstream) {
 		t.Fatalf("downstream error = %v, want ErrDownstream", err)
+	}
+}
+
+func TestFunnelResponse(t *testing.T) {
+	const valid = `{"steps":[],"future":true}`
+	atLimit := valid + strings.Repeat(" ", (64<<10)-len(valid))
+	for _, tc := range []struct {
+		name, body, length string
+		want               error
+	}{
+		{"empty object", "{}", "", nil},
+		{"at limit", atLimit, "", nil},
+		{"over limit", atLimit + " ", "", campaign.ErrDownstream},
+		{"second value", valid + "{}", "", campaign.ErrDownstream},
+		{"short read", valid, "65536", campaign.ErrDownstream},
+		{"null", "null", "", campaign.ErrDownstream},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.length != "" {
+					w.Header().Set("Content-Length", tc.length)
+				}
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			client := NewClient(srv.URL, srv.Client())
+			_, err := client.Funnel(t.Context(), campaign.App{ID: "demo"}, campaign.FunnelQuery{})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Funnel = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
