@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+Released as `v0.4.0`.
+
+### Added
+
+- Manage app-scoped invitation batches, reservations, redemptions and legacy imports.
+- Separate registration and referral service credentials.
+
 ## [0.3.0] - 2026-12-30
 
 Released as `v0.3.0`.
