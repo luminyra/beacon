@@ -44,15 +44,18 @@ type App struct {
 	ID                 string   `toml:"id"`
 	WardWebhookSecrets []string `toml:"ward_webhook_secrets"`
 	// An admin role in a separate audience must be explicitly delegated.
-	AdminApp      string   `toml:"admin_app"`
-	AdminRole     string   `toml:"admin_role"`
-	PublicURL     string   `toml:"public_url"`
-	Destinations  []string `toml:"destinations"`
-	MastKey       string   `toml:"mast_key"`
-	ConversionKey string   `toml:"conversion_key"`
-	Conversions   []string `toml:"conversions"`
-	Events        []string `toml:"events"`
-	Attribution   string   `toml:"attribution"`
+	AdminApp             string   `toml:"admin_app"`
+	AdminRole            string   `toml:"admin_role"`
+	PublicURL            string   `toml:"public_url"`
+	Destinations         []string `toml:"destinations"`
+	MastKey              string   `toml:"mast_key"`
+	InvitationKey        string   `toml:"invitation_key"`
+	InvitationServiceKey string   `toml:"invitation_service_key"`
+	InvitationPrefix     string   `toml:"invitation_prefix"`
+	ConversionKey        string   `toml:"conversion_key"`
+	Conversions          []string `toml:"conversions"`
+	Events               []string `toml:"events"`
+	Attribution          string   `toml:"attribution"`
 }
 
 // EnrollmentBinding records the management delegation bound to an activated
@@ -127,6 +130,9 @@ func (cfg *Config) Validate() error {
 		if len(e.Targets) == 0 || !ValidAppID(e.AdminApp) || !ValidTag(e.Role) {
 			return ErrInvalid
 		}
+	}
+	if !validInvitationKeys(all) {
+		return ErrInvalid
 	}
 	for i := range all {
 		a := &all[i]

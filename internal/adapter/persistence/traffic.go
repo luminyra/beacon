@@ -61,6 +61,10 @@ func (s *Store) ForgetUser(ctx context.Context, appID, env, subject string) erro
 	return s.Tx(ctx, func(txCtx context.Context) error {
 		q := s.db(txCtx)
 		for _, stmt := range []string{
+			`UPDATE beacon_invitations SET inviter='', revoked_at=coalesce(revoked_at,clock_timestamp()) WHERE app=$1 AND env=$2 AND inviter=$3`,
+			`UPDATE beacon_invitations SET creator='' WHERE app=$1 AND env=$2 AND creator=$3`,
+			`UPDATE beacon_invitations SET revoked_by='' WHERE app=$1 AND env=$2 AND revoked_by=$3`,
+			`UPDATE beacon_reservations SET subject=NULL WHERE app=$1 AND env=$2 AND subject=$3`,
 			`DELETE FROM beacon_touches WHERE app=$1 AND env=$2 AND subject=$3`,
 			`UPDATE beacon_touches SET inviter='' WHERE app=$1 AND env=$2 AND inviter=$3`,
 			`DELETE FROM beacon_shares WHERE inviter=$3 AND link IN (SELECT id FROM beacon_resources WHERE app=$1 AND env=$2)`,
