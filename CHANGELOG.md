@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+Released as `v0.2.1`.
+
+### Dependencies
+
+- [`beacon`](https://github.com/luminyra/beacon/compare/v0.2.0...v0.2.1) updates its Go module dependencies, including `seal v0.11.0`, `ward/event v0.6.0`, `ward/sdk v0.12.0`.
+
 ## [0.2.0] - 2026-12-29
 
 Released as `v0.2.0`.
