@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/luminyra/beacon/sdk/go v0.1.0
 	github.com/luminyra/cask v0.8.1
 	github.com/luminyra/cask/casktest v0.1.0
 	github.com/luminyra/cask/postgres v0.2.0
@@ -14,9 +15,11 @@ require (
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/trans v0.9.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk v0.15.0
+	github.com/luminyra/ward/sdk/go v0.15.0
 	github.com/luminyra/writ v0.5.0
 )
+
+replace github.com/luminyra/beacon/sdk/go => ./sdk/go
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

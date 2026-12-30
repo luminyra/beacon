@@ -1,6 +1,6 @@
 # Beacon invitation SDK
 
-`github.com/luminyra/beacon/sdk/invitations` is the trusted-service Go client
+`github.com/luminyra/beacon/sdk/go/invitations` is the trusted-service Go client
 for Beacon's app-scoped registration invitation API.
 
 See [the Go SDK](../README.md) for local installation. This package follows the

@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/luminyra/beacon/sdk/internal/wire"
+	"github.com/luminyra/beacon/sdk/go/internal/wire"
 )
 
 // Event is an anonymous event from the application's allowlist.

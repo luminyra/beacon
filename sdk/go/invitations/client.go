@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luminyra/beacon/sdk/internal/wire"
+	"github.com/luminyra/beacon/sdk/go/internal/wire"
 )
 
 var (

@@ -66,7 +66,7 @@ Successful sends are deduplicated by event name. Call `tracker.bind()` once afte
 
 ## Contract
 
-The [BeaconClient](src/main/kotlin/dev/luminyra/beacon/BeaconClient.kt) and models are generated from the [contract](../../clients/openapi.json), which a Go test compares with the handlers. After editing it, regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
+The [BeaconClient](src/main/kotlin/dev/luminyra/beacon/BeaconClient.kt) and models are generated from the [contract](../../sdk/contract/openapi.json), which a Go test compares with the handlers. After editing it, regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
 cd sdk/typescript

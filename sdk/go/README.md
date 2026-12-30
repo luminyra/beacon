@@ -1,19 +1,26 @@
 # Beacon Go SDK
 
-Import `github.com/luminyra/beacon/sdk` as `beacon`. The SDK uses only the Go
-standard library and ships in the Beacon module (Go 1.27+). For this checkout,
-point the consuming module at the **Beacon repository root** until the expanded
-SDK is tagged.
+Import `github.com/luminyra/beacon/sdk/go` as `beacon`. The SDK is an
+independent Go module and uses only the Go standard library (Go 1.27+). Stable
+releases use the directory-prefixed tag `sdk/go/vX.Y.Z`.
+
+Install a released version with:
 
 ```sh
-go mod edit -replace github.com/luminyra/beacon=/absolute/path/to/beacon
-go get github.com/luminyra/beacon/sdk
+go get github.com/luminyra/beacon/sdk/go@v0.1.0
+```
+
+For a local checkout, point the consuming module at the SDK directory:
+
+```sh
+go mod edit -replace github.com/luminyra/beacon/sdk/go=/absolute/path/to/beacon/sdk/go
+go get github.com/luminyra/beacon/sdk/go
 ```
 
 ```go
 import (
     "context"
-    "github.com/luminyra/beacon/sdk"
+    "github.com/luminyra/beacon/sdk/go"
 )
 
 func links(ctx context.Context, token string) ([]beacon.Link, error) {

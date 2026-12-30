@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/luminyra/beacon/sdk/internal/wire"
-	"github.com/luminyra/beacon/sdk/invitations"
+	"github.com/luminyra/beacon/sdk/go/internal/wire"
+	"github.com/luminyra/beacon/sdk/go/invitations"
 )
 
 type OperatorInfo struct {
