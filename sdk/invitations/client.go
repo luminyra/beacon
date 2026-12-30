@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/luminyra/beacon/sdk/internal/wire"
 )
 
 var (
@@ -20,6 +21,7 @@ var (
 	ErrUnavailable       = errors.New("beacon invitations: unavailable")
 	ErrConflict          = errors.New("beacon invitations: conflict")
 	ErrUnknown           = errors.New("beacon invitations: invitation unavailable")
+	ErrResponse          = errors.New("beacon invitations: invalid response")
 	ErrMissingCredential = errors.New("beacon invitations: missing credential")
 )
 
@@ -48,31 +50,22 @@ type Client struct {
 // New validates the endpoint scope and returns a client. Keys are never put in
 // URLs or errors.
 func New(c Config) (*Client, error) {
-	u, err := url.Parse(strings.TrimRight(c.BaseURL, "/"))
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("beacon invitations: invalid base URL")
+	if !wire.ValidBase(c.BaseURL) || !wire.ValidID(c.App) ||
+		strings.ContainsAny(c.ServiceKey, " \t\r\n") || strings.ContainsAny(c.AdmissionKey, " \t\r\n") {
+		return nil, ErrInvalid
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname())) {
-		return nil, fmt.Errorf("beacon invitations: base URL must use HTTPS or loopback HTTP")
-	}
-	if c.App == "" || c.App == "." || c.App == ".." || strings.Contains(c.App, "/") {
-		return nil, fmt.Errorf("beacon invitations: invalid app")
-	}
-	if c.ServiceKey == "" {
+	if c.ServiceKey == "" && c.AdmissionKey == "" {
 		return nil, ErrMissingCredential
 	}
 	h := c.HTTPClient
-	if h == nil {
-		t := c.Timeout
-		if t <= 0 {
-			t = 5 * time.Second
-		}
-		h = &http.Client{Timeout: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if client, ok := h.(*http.Client); ok || h == nil {
+		h = wire.Client(client, c.Timeout)
 	}
-	return &Client{baseURL: strings.TrimRight(c.BaseURL, "/") + "/internal/v1/apps/" + url.PathEscape(c.App) + "/invitations/", serviceKey: c.ServiceKey, admissionKey: c.AdmissionKey, http: h}, nil
+	return &Client{
+		baseURL:    strings.TrimRight(c.BaseURL, "/") + "/internal/v1/apps/" + c.App + "/invitations/",
+		serviceKey: c.ServiceKey, admissionKey: c.AdmissionKey, http: h,
+	}, nil
 }
-
-func isLoopback(host string) bool { return host == "localhost" || host == "127.0.0.1" || host == "::1" }
 
 type Invite struct {
 	ID            string    `json:"id"`
@@ -130,7 +123,8 @@ func (c *Client) call(ctx context.Context, action string, body any, out any, key
 		return fmt.Errorf("beacon invitations: request %s: %w", action, err)
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	const limit = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return err
 	}
@@ -154,8 +148,8 @@ func (c *Client) call(ctx context.Context, action string, body any, out any, key
 		}
 		return ErrUnavailable
 	}
-	if out != nil && json.Unmarshal(data, out) != nil {
-		return fmt.Errorf("beacon invitations: invalid response")
+	if len(data) > limit || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) || json.Unmarshal(data, out) != nil {
+		return ErrResponse
 	}
 	return nil
 }
@@ -181,9 +175,44 @@ func (c *Client) Redeemed(ctx context.Context, userID string) (Reservation, erro
 // List returns invitations issued by inviterID. The cursor is an opaque value
 // returned by the previous page. A zero limit lets Beacon apply its default.
 func (c *Client) List(ctx context.Context, inviterID string, limit int, cursor string) (InvitePage, error) {
+	return c.ListWithFilter(ctx, ListFilter{InviterID: inviterID, Limit: limit, Cursor: cursor})
+}
+
+type ListFilter struct {
+	InviterID string `json:"inviterId"`
+	BatchID   string `json:"batchId,omitempty"`
+	Limit     int    `json:"limit"`
+	Cursor    string `json:"cursor"`
+}
+
+// ListWithFilter supports narrowing an inviter's list to one issuance batch.
+func (c *Client) ListWithFilter(ctx context.Context, f ListFilter) (InvitePage, error) {
 	var out InvitePage
-	err := c.call(ctx, "list", map[string]any{"inviterId": inviterID, "limit": limit, "cursor": cursor}, &out, c.serviceKey)
+	err := c.call(ctx, "list", f, &out, c.serviceKey)
 	return out, err
+}
+
+type LegacyRedemption struct {
+	UserID      string    `json:"userId"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
+}
+
+type LegacyInvitation struct {
+	ID          string             `json:"id"`
+	InviterID   string             `json:"inviterId"`
+	Admin       bool               `json:"admin"`
+	CodeHash    string             `json:"codeHash"`
+	CodeHint    string             `json:"codeHint"`
+	MaxUses     int                `json:"maxUses"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	Revoked     bool               `json:"revoked"`
+	Redemptions []LegacyRedemption `json:"redemptions"`
+}
+
+// Import migrates an existing invitation hash and its confirmed redemptions.
+func (c *Client) Import(ctx context.Context, in LegacyInvitation) error {
+	return c.ack(ctx, "import", in, c.serviceKey)
 }
 
 func (c *Client) Reserve(ctx context.Context, code, requestID string) (Reservation, error) {
