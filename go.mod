@@ -14,7 +14,7 @@ require (
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/trans v0.9.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk v0.13.0
+	github.com/luminyra/ward/sdk v0.15.0
 	github.com/luminyra/writ v0.5.0
 )
 
@@ -36,7 +36,7 @@ require (
 	github.com/luminyra/trans/rest v0.7.1 // indirect
 	github.com/luminyra/trans/rpc v0.8.1 // indirect
 	github.com/luminyra/veto v0.4.1 // indirect
-	github.com/luminyra/ward/api v0.10.0 // indirect
+	github.com/luminyra/ward/api v0.11.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

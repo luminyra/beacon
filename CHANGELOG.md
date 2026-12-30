@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+Released as `v0.6.0`.
+
+### Dependencies
+
+- Require `ward/sdk v0.15.0`.
+
 ### Added
 
 - `reserve` takes an `Idempotency-Key` header: a retry under the same key gets the same hold, which lasts 24 hours. Requests without the header keep their hold of ten minutes.
