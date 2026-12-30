@@ -15,7 +15,7 @@ require (
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/trans v0.9.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk/go v0.15.0
+	github.com/luminyra/ward/sdk/go v0.1.0
 	github.com/luminyra/writ v0.5.0
 )
 

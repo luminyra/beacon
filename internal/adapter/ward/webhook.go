@@ -6,7 +6,7 @@ import (
 
 	"github.com/luminyra/beacon/internal/domain/campaign"
 	"github.com/luminyra/ward/event"
-	wardsdk "github.com/luminyra/ward/sdk"
+	wardsdk "github.com/luminyra/ward/sdk/go"
 )
 
 // NewDeletionWebhook builds the signed Ward user.deleted webhook handler.

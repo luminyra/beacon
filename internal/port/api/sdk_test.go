@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/luminyra/beacon/internal/domain/campaign"
-	"github.com/luminyra/beacon/sdk"
+	"github.com/luminyra/beacon/sdk/go"
 )
 
 // Exercise the SDK through Beacon's actual router and strict request decoders.

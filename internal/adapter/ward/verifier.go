@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/luminyra/beacon/internal/domain/campaign"
-	wardsdk "github.com/luminyra/ward/sdk"
+	wardsdk "github.com/luminyra/ward/sdk/go"
 )
 
 // Verifier authenticates HTTP requests using Ward access tokens and maps them
