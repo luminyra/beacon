@@ -1,0 +1,9 @@
+{
+  "client": "Beacon",
+  "targets": ["typescript", "swift", "kotlin"],
+  "names": {
+    "typescript": {"ShareLink": "ShareLink"},
+    "swift": {"redirectUrl": "redirectURL"},
+    "kotlin": {"ShareLink": "ShareLink"}
+  }
+}

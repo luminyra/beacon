@@ -12,10 +12,13 @@
 - Confirm a live hold even if its invitation expired or was revoked since, and a lapsed one while a use is free. Revoking an invitation stops new reservations and leaves the holds it granted.
 - `redeemed` also returns the reservation that is held for a user and not yet confirmed.
 - Migration `003_reservation_holders` adds two columns and an index. The previous version runs beside it.
+- clients: A request takes at most 30 seconds, in Swift 30 seconds without data, plus the wait of a long poll. TypeScript waited without a limit; set `timeoutMs` for another one.
+- clients: The clients are generated from `clients/openapi.json`, which a Go test compares with the handlers. Names and signatures stay.
 
 ### Fixed
 
 - `POST /beacon/v1/forget` clears attribution data only. It also revoked every invitation the user had issued and blanked the one they redeemed, which only `user.deleted` from Ward does now.
+- clients: Kotlin refuses an enrollment key with a service prefix, such as `berth_enroll_`, as TypeScript and Swift do.
 
 ## [0.4.0] - 2026-12-30
 

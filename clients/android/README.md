@@ -49,7 +49,7 @@ suspend fun example(endpoint: String, token: suspend () -> String?, touch: Strin
 
 `redirectUrl(code)` builds the URL without following it. Open it in a browser. `track` omits credentials even when a token is available. The provider may return null for public use. `bind(touch)`, `share(code)` and `forget()` require a signed-in user.
 
-Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries.
+Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries. A request takes at most 30 seconds, plus the wait of a long poll. An `OkHttpClient` with a call timeout of its own keeps it.
 
 ## Consent and attribution
 
@@ -63,6 +63,18 @@ tracker.track("visit")
 Use a distinct scope for each app, environment and user profile. Do not pass tokens as scopes. The default is no consent. Apply privacy settings including DNT/GPC before restoring or capturing anything. Only allowlisted HTTPS origins with a single valid `bc` are accepted. A new touch replaces the previous one. The local cache expires after 30 days from capture. Server eligibility is authoritative.
 
 Successful sends are deduplicated by event name. Call `tracker.bind()` once after sign-in. Its result indicates that the request succeeded, never who claimed a touch. Protect any persisted `snapshot()` and call `restore(snapshot)` after consent, before accepting a new link. Clear it on sign-out or withdrawal. `setConsent(false)` clears local memory only. `forget()` also requests server erasure with the current user token and clears local consent even on network failure. Surface such errors and retry erasure explicitly. Calls are serialized and a withdrawal cannot retract an in-flight event.
+
+## Contract
+
+The [BeaconClient](src/main/kotlin/dev/luminyra/beacon/BeaconClient.kt) and models are generated from the [contract](../openapi.json), which a Go test compares with the handlers. After editing it, regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
+
+```sh
+cd clients/typescript
+npm ci
+npm run generate
+```
+
+Gradle uses the checked-in sources directly and does not require Node.js.
 
 ## Tests
 

@@ -1,0 +1,83 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Luminyra Beacon for signed-in users",
+    "version": "1",
+    "description": "Attribution links of signed-in users, and events of anyone with a touch."
+  },
+  "x-handlers": ["internal/port/api"],
+  "paths": {
+    "/r/{code}": {
+      "get": {
+        "operationId": "redirectUrl",
+        "description": "Navigate to this URL. Beacon's redirect supplies the touch in the bc query parameter.",
+        "parameters": [{"name": "code", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"302": {"description": "Redirect"}}
+      }
+    },
+    "/beacon/v1/events": {
+      "post": {
+        "operationId": "track",
+        "security": [],
+        "requestBody": {
+          "x-name": "event",
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Event"}}}
+        },
+        "responses": {"204": {"description": "OK"}}
+      }
+    },
+    "/beacon/v1/share": {
+      "post": {
+        "operationId": "share",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ShareLink"}}}
+          }
+        }
+      }
+    },
+    "/beacon/v1/bind": {
+      "post": {
+        "operationId": "bind",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"type": "object", "required": ["touch"], "properties": {"touch": {"type": "string"}}}}
+          }
+        },
+        "responses": {"204": {"description": "OK"}}
+      }
+    },
+    "/beacon/v1/forget": {"post": {"operationId": "forget", "responses": {"204": {"description": "OK"}}}}
+  },
+  "components": {
+    "schemas": {
+      "Event": {
+        "type": "object",
+        "required": ["touch", "event"],
+        "properties": {
+          "touch": {"type": "string"},
+          "event": {"type": "string"},
+          "platform": {"type": "string"}
+        }
+      },
+      "ShareLink": {
+        "x-go": "github.com/luminyra/beacon/internal/domain/campaign.ShareLink",
+        "type": "object",
+        "required": ["code", "url"],
+        "properties": {
+          "code": {"type": "string"},
+          "url": {"type": "string"}
+        }
+      }
+    }
+  }
+}
