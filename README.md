@@ -8,11 +8,11 @@ app supplies its own event vocabulary, credentials, destinations and role.
 Deck renders and exports QR codes locally. Mast owns identity aliases and
 aggregate reports. The destination service still authorizes every resource.
 
-[Documentation](https://luminyra.dev/en/docs/beacon/) · [Go SDK](sdk/README.md)
+[Documentation](https://luminyra.dev/en/docs/beacon/) · [Go SDK](sdk/go/README.md)
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/beacon/cover.webp" alt="A red and white lighthouse above the waves." width="640"></p>
 
-**Client SDKs** · [TypeScript](clients/typescript) · [Swift](clients/apple) · [Kotlin](clients/android)
+**Client SDKs** · [TypeScript](sdk/typescript) · [Swift](sdk/swift) · [Kotlin](sdk/kotlin)
 
 Use these clients for redirects, attribution events and user binding. Obtain consent before tracking or binding a visit.
 

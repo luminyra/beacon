@@ -7,7 +7,7 @@ Build referral URLs, record touches, share, bind and forget attribution.
 This standalone Kotlin/JVM library uses JDK 17 and Kotlin 2.5.0. Add the build in `settings.gradle.kts`, adjusting the path to your checkout.
 
 ```kotlin
-includeBuild("../beacon/clients/android") { name = "luminyra-beacon" }
+includeBuild("../beacon/sdk/kotlin") { name = "luminyra-beacon" }
 ```
 
 In the application module's `build.gradle.kts`, use the local dependency with Maven Central enabled.
@@ -66,10 +66,10 @@ Successful sends are deduplicated by event name. Call `tracker.bind()` once afte
 
 ## Contract
 
-The [BeaconClient](src/main/kotlin/dev/luminyra/beacon/BeaconClient.kt) and models are generated from the [contract](../openapi.json), which a Go test compares with the handlers. After editing it, regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
+The [BeaconClient](src/main/kotlin/dev/luminyra/beacon/BeaconClient.kt) and models are generated from the [contract](../../clients/openapi.json), which a Go test compares with the handlers. After editing it, regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
-cd clients/typescript
+cd sdk/typescript
 npm ci
 npm run generate
 ```
@@ -78,4 +78,4 @@ Gradle uses the checked-in sources directly and does not require Node.js.
 
 ## Tests
 
-From the Luminyra workspace root run `tug dev run -C beacon/clients/android -- gradle test`. Tests use a simulated transport and require no credentials.
+From the Luminyra workspace root run `tug dev run -C beacon/sdk/kotlin -- gradle test`. Tests use a simulated transport and require no credentials.
