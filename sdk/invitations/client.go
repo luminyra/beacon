@@ -14,12 +14,12 @@ import (
 )
 
 var (
-	ErrUnauthorized = errors.New("beacon invitations: unauthorized")
-	ErrForbidden    = errors.New("beacon invitations: forbidden")
-	ErrInvalid      = errors.New("beacon invitations: invalid request")
-	ErrUnavailable  = errors.New("beacon invitations: unavailable")
-	ErrConflict     = errors.New("beacon invitations: conflict")
-	ErrUnknown      = errors.New("beacon invitations: invitation unavailable")
+	ErrUnauthorized      = errors.New("beacon invitations: unauthorized")
+	ErrForbidden         = errors.New("beacon invitations: forbidden")
+	ErrInvalid           = errors.New("beacon invitations: invalid request")
+	ErrUnavailable       = errors.New("beacon invitations: unavailable")
+	ErrConflict          = errors.New("beacon invitations: conflict")
+	ErrUnknown           = errors.New("beacon invitations: invitation unavailable")
 	ErrMissingCredential = errors.New("beacon invitations: missing credential")
 )
 
@@ -42,7 +42,7 @@ type Config struct {
 // Client calls Beacon's app-scoped internal invitation endpoints.
 type Client struct {
 	baseURL, serviceKey, admissionKey string
-	http                              *http.Client
+	http                              HTTPDoer
 }
 
 // New validates the endpoint scope and returns a client. Keys are never put in
