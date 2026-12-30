@@ -134,6 +134,7 @@ func (m *memStore) UpsertShare(_ context.Context, code, _, _ string) (string, er
 }
 func (m *memStore) BindTouch(context.Context, string, string, string, string) error { return nil }
 func (m *memStore) ForgetUser(context.Context, string, string, string) error        { return nil }
+func (m *memStore) DeleteUser(context.Context, string, string, string) error        { return nil }
 func (m *memStore) RecordConversionDelivery(context.Context, string, string, string, string, string, time.Time, string) error {
 	return nil
 }

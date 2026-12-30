@@ -49,6 +49,7 @@ type fakeStore struct {
 	shareCode   string
 	boundTouch  string
 	forgotten   []string
+	deleted     []string
 	conversions []string
 
 	leased       []campaign.Delivery
@@ -236,6 +237,11 @@ func (f *fakeStore) BindTouch(_ context.Context, _, _, touch, subject string) er
 
 func (f *fakeStore) ForgetUser(_ context.Context, appID, _, subject string) error {
 	f.forgotten = append(f.forgotten, appID+":"+subject)
+	return nil
+}
+
+func (f *fakeStore) DeleteUser(_ context.Context, appID, _, subject string) error {
+	f.deleted = append(f.deleted, appID+":"+subject)
 	return nil
 }
 
@@ -535,8 +541,11 @@ func TestTrafficAndPrivacyCommands(t *testing.T) {
 	if _, err := cmds.ForgetUser.Handle(ctx, ForgetUserCmd{AppID: "demo", Subject: "u1"}); err != nil {
 		t.Fatal(err)
 	}
-	if store.txCommits != beforeTx+1 || len(store.forgotten) != 1 {
-		t.Fatalf("forget tx=%d forgotten=%v", store.txCommits, store.forgotten)
+	if store.txCommits != beforeTx+1 || len(store.forgotten) != 1 || len(store.deleted) != 0 {
+		t.Fatalf("forget tx=%d forgotten=%v deleted=%v", store.txCommits, store.forgotten, store.deleted)
+	}
+	if _, err := cmds.ForgetUser.Handle(ctx, ForgetUserCmd{AppID: "demo", Subject: "u1", Deleted: true}); err != nil || len(store.forgotten) != 1 || len(store.deleted) != 1 {
+		t.Fatalf("deletion: %v, forgotten=%v deleted=%v", err, store.forgotten, store.deleted)
 	}
 	if _, err := cmds.ForgetUser.Handle(ctx, ForgetUserCmd{AppID: "shop", Subject: "u1"}); !errors.Is(err, campaign.ErrForbidden) {
 		t.Fatalf("unenrolled app forget: got %v, want ErrForbidden", err)

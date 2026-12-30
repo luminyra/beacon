@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `reserve` takes an `Idempotency-Key` header: a retry under the same key gets the same hold, which lasts 24 hours. Requests without the header keep their hold of ten minutes.
+- `release` finds the hold by `userId` when the reply to `reserve` was lost.
+
+### Changed
+
+- Confirm a live hold even if its invitation expired or was revoked since, and a lapsed one while a use is free. Revoking an invitation stops new reservations and leaves the holds it granted.
+- `redeemed` also returns the reservation that is held for a user and not yet confirmed.
+- Migration `003_reservation_holders` adds two columns and an index. The previous version runs beside it.
+
+### Fixed
+
+- `POST /beacon/v1/forget` clears attribution data only. It also revoked every invitation the user had issued and blanked the one they redeemed, which only `user.deleted` from Ward does now.
+
 ## [0.4.0] - 2026-12-30
 
 Released as `v0.4.0`.

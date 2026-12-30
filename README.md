@@ -106,7 +106,7 @@ by its deployment configuration.
 | POST /beacon/v1/events | Public JSON with touch, event and platform. The app allowlist limits anonymous events. Once per touch and name. |
 | POST /beacon/v1/share | Ward user, JSON with code of a shareable parent. Returns code and url, stable per inviter and link. |
 | POST /beacon/v1/bind | Ward user, JSON with touch. The first non-inviter user claims it once. The reply never reveals who claimed it. |
-| POST /beacon/v1/forget | Ward user. Deletes own touches, pending deliveries and personal links, and removes inviter references. Mast history is separate. |
+| POST /beacon/v1/forget | Ward user. Deletes own touches, pending deliveries and personal links, and removes inviter references. Leaves the [invitations](#registration-invitations) the user issued and the one they redeemed alone. Mast history is separate. |
 | POST /internal/v1/apps/{app}/conversions | Private bearer credential. JSON with id, subject, event and occurred_at in RFC3339. Supply a stable app-wide fact ID per event name. Returns 204 even without a matching touch. |
 | GET /v1/admin/operator | Ward operator. Returns allowed apps, environment, destinations and configured events. Pass app_id to select an app. A human provisioner also sees can_enroll=true and may have an empty apps list. Provisioning alone exposes no campaigns, destinations or events. |
 | GET /v1/admin/enrollments?app_id={id} | Human provisioner receives enabled and can_enroll for that exact target. Its campaign operator can read enabled status only after activation. Other callers receive 403. |
@@ -148,6 +148,9 @@ Personal links persist until cleared. To clean them up on account deletion,
 subscribe each app to Ward user.deleted on the private POST /internal/v1/ward
 endpoint. Supply its ward_webhook_secrets array of whsec_ values. The endpoint
 is disabled when no app has a secret. During rotation provide both secrets.
+A deletion clears everything `POST /beacon/v1/forget` does. It also revokes the
+invitations the user issued and removes the user from them and from the record
+of the invitation they redeemed, whose use stays spent.
 Delivery is signature verified and idempotent. Enable Mast's Ward deletion
 consumer separately for historical events.
 
@@ -198,7 +201,8 @@ lexicographic ID order, with a default limit of 50 and maximum of 100.
   `usedCount`, `reservedCount`, `createdAt`, `expiresAt` and `status`
   (active, expired, exhausted or revoked). Temporary holds reduce available
   capacity without increasing the confirmed count.
-- POST `/v1/admin/invitations/{id}/revoke` invalidates open reservations.
+- POST `/v1/admin/invitations/{id}/revoke` stops new reservations. One made
+  before can still be confirmed, as its account may already exist.
 - GET `/v1/admin/invitations/{id}/redemptions` returns reserved, released,
   expired and confirmed attempts, including confirmation timestamps.
 
@@ -206,15 +210,34 @@ lexicographic ID order, with a default limit of 50 and maximum of 100.
 
 Ward actions use the admission key.
 
-- `reserve` takes `code` and a stable opaque `requestId` unique to one signup.
-  Returns `reservationId`, `inviteId`, `inviterId` and `admin`. Holds expire
-  after ten minutes or at code expiry, whichever comes first. Retry with the
-  same request and code. Start a new request after release or timeout.
+- `reserve` takes `code` and a stable opaque `requestId` unique to one signup,
+  which Ward makes the ID of the user. Returns `reservationId`, `inviteId`,
+  `inviterId` and `admin`. Retry with the same request and code. Start a new
+  request after release or timeout.
+  - With an `Idempotency-Key` header, the hold belongs to the holder of that
+    key and lasts 24 hours from the last such request. A later request with the
+    same key and code gets the same hold, so a caller who lost the reply is not
+    refused its own code. Any other key counts as somebody else. Derive the key
+    from who signs up, such as an HMAC of the address, never from the code alone.
+  - Without the header, the hold belongs to one request and lasts ten minutes.
 - `confirm` takes `reservationId` and `userId`. A user may redeem once per
   scope and cannot redeem their own invitation. Same-user retries succeed.
 - `release` takes `reservationId` for an unconfirmed hold. Supply `userId`
-  only to compensate a known database rollback, as a matching confirmation
-  will also be undone. Reconcile uncertain commits before compensating.
+  only for an account that is known not to exist, as a matching confirmation
+  will also be undone. A shared hold ends when each of its requests released it.
+  With `userId` alone it releases the open hold of the request of that name, for
+  a caller who lost the reply to `reserve`.
+
+The confirmed uses and live holds of a code together never exceed `maxUses`:
+
+- A live hold counts as a use, so it can be confirmed even if the invitation
+  was revoked or expired since. Neither admits anyone new.
+- A hold that lapsed counts no more. A late confirmation still succeeds while
+  a use is free, and is refused with 409 once others took them all.
+- A released hold can never be confirmed.
+
+A hold that is neither confirmed nor released lapses by itself, so there is
+nothing for an operator to clean up. Issue another code to whoever cannot wait.
 
 The following actions require the application service key. Derive actor
 and admin privileges from authenticated server state.
@@ -225,7 +248,8 @@ and admin privileges from authenticated server state.
 - `list` takes `inviterId`, optional `limit` and `cursor`.
 - `check` takes `code` and returns metadata even for inactive codes. Only
   a successful Ward reservation and confirmation grant admission.
-- `redeemed` takes `userId` and returns the confirmed reservation identity.
+- `redeemed` takes `userId` and returns the reservation identity, confirmed or
+  still held for that user, as Ward confirms just after it creates the account.
 - `revoke` takes `id`, `inviterId` and optional `admin`. `revokeAll` takes
   `inviterId`. Configure Ward deletion webhooks for subject erasure.
 - `import` takes one legacy snapshot with `id`, `inviterId`, `admin`,

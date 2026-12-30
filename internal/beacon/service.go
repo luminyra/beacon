@@ -80,6 +80,7 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 		_, err := commands.ForgetUser.Handle(ctx, campaigns.ForgetUserCmd{
 			AppID:   appID,
 			Subject: userID,
+			Deleted: true,
 		})
 		return err
 	})

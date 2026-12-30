@@ -46,6 +46,8 @@ type TrafficStore interface {
 	UpsertShare(ctx context.Context, code, linkID, inviter string) (string, error)
 	BindTouch(ctx context.Context, appID, env, touch, subject string) error
 	ForgetUser(ctx context.Context, appID, env, subject string) error
+	// DeleteUser does what ForgetUser does, and erases the user's invitations.
+	DeleteUser(ctx context.Context, appID, env, subject string) error
 	RecordConversionDelivery(ctx context.Context, appID, env, deliveryID, event, subject string, occurred time.Time, attribution string) error
 }
 

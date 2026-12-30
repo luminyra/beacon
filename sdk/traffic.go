@@ -77,7 +77,8 @@ func (c *Client) Bind(ctx context.Context, touch string) error {
 }
 
 // Forget deletes this user's Beacon touches, pending deliveries and personal
-// links. It does not erase previously delivered Mast history.
+// links. It leaves the user's invitations alone, and does not erase previously
+// delivered Mast history.
 func (c *Client) Forget(ctx context.Context) error {
 	return c.call(ctx, http.MethodPost, "/beacon/v1/forget", c.token, nil, nil)
 }

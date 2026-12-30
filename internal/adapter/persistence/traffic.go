@@ -55,21 +55,38 @@ func (s *Store) BindTouch(ctx context.Context, appID, env, touch, subject string
 	return err
 }
 
-// ForgetUser deletes subject's touches (cascading pending deliveries), clears
-// inviter references, and deletes subject's personal shares atomically.
+// ForgetUser deletes subject's touches (cascading pending deliveries) and
+// personal shares, and clears inviter references on other touches.
 func (s *Store) ForgetUser(ctx context.Context, appID, env, subject string) error {
-	return s.Tx(ctx, func(txCtx context.Context) error {
-		q := s.db(txCtx)
-		for _, stmt := range []string{
+	return s.erase(ctx, appID, env, subject,
+		`DELETE FROM beacon_touches WHERE app=$1 AND env=$2 AND subject=$3`,
+		`UPDATE beacon_touches SET inviter='' WHERE app=$1 AND env=$2 AND inviter=$3`,
+		`DELETE FROM beacon_shares WHERE inviter=$3 AND link IN (SELECT id FROM beacon_resources WHERE app=$1 AND env=$2)`)
+}
+
+// DeleteUser is ForgetUser for an account that is gone: it also revokes the
+// invitations subject issued and takes subject out of every invitation record.
+// The uses themselves stay spent.
+func (s *Store) DeleteUser(ctx context.Context, appID, env, subject string) error {
+	return s.Tx(ctx, func(ctx context.Context) error {
+		if err := s.erase(ctx, appID, env, subject,
 			`UPDATE beacon_invitations SET inviter='', revoked_at=coalesce(revoked_at,clock_timestamp()) WHERE app=$1 AND env=$2 AND inviter=$3`,
 			`UPDATE beacon_invitations SET creator='' WHERE app=$1 AND env=$2 AND creator=$3`,
 			`UPDATE beacon_invitations SET revoked_by='' WHERE app=$1 AND env=$2 AND revoked_by=$3`,
 			`UPDATE beacon_reservations SET subject=NULL WHERE app=$1 AND env=$2 AND subject=$3`,
-			`DELETE FROM beacon_touches WHERE app=$1 AND env=$2 AND subject=$3`,
-			`UPDATE beacon_touches SET inviter='' WHERE app=$1 AND env=$2 AND inviter=$3`,
-			`DELETE FROM beacon_shares WHERE inviter=$3 AND link IN (SELECT id FROM beacon_resources WHERE app=$1 AND env=$2)`,
-		} {
-			if _, err := q.Exec(txCtx, stmt, appID, env, subject); err != nil {
+			`UPDATE beacon_reservations SET requests=array_remove(requests,$3) WHERE app=$1 AND env=$2 AND requests @> ARRAY[$3::text] AND confirmed_at IS NULL AND released_at IS NULL`); err != nil {
+			return err
+		}
+		return s.ForgetUser(ctx, appID, env, subject)
+	})
+}
+
+// erase runs statements that take the app, the environment and the user in one
+// transaction.
+func (s *Store) erase(ctx context.Context, appID, env, subject string, stmts ...string) error {
+	return s.Tx(ctx, func(ctx context.Context) error {
+		for _, stmt := range stmts {
+			if _, err := s.db(ctx).Exec(ctx, stmt, appID, env, subject); err != nil {
 				return err
 			}
 		}

@@ -53,6 +53,7 @@ func (s *server) invitationInternal(w http.ResponseWriter, r *http.Request) erro
 	case "list":
 		body = &c.Filter
 	case "reserve":
+		c.Key = r.Header.Get("Idempotency-Key")
 		body = &struct{ Code, RequestID *string }{&c.Code, &c.RequestID}
 	case "confirm", "release":
 		body = &struct{ ReservationID, UserID *string }{&c.ReservationID, &c.UserID}

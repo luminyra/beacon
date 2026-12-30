@@ -13,7 +13,7 @@ type InvitationStore interface {
 	AddInvitation(context.Context, campaign.InvitationScope, campaign.Invitation, string, string) (bool, error)
 	ImportInvitation(context.Context, campaign.InvitationScope, campaign.LegacyInvitation) error
 	RevokeInvitation(context.Context, campaign.InvitationScope, string, string, string) error
-	ReserveInvitation(context.Context, campaign.InvitationScope, string, string) (campaign.Reservation, error)
+	ReserveInvitation(ctx context.Context, k campaign.InvitationScope, hash, request, key string) (campaign.Reservation, error)
 	FinishInvitation(context.Context, campaign.InvitationScope, string, string, bool) error
 	RevokeAllInvitations(context.Context, campaign.InvitationScope, string) error
 	CheckInvitation(context.Context, campaign.InvitationScope, string) (campaign.Invitation, error)
@@ -67,6 +67,8 @@ type InvitationRequest struct {
 	Filter                                                campaign.InviteFilter
 	ID, InviterID, Code, RequestID, ReservationID, UserID string
 	Admin                                                 bool
+	// Key says whose hold a reserve asks for; see README.md.
+	Key string
 }
 
 func validID(id string) bool {
@@ -150,12 +152,14 @@ func (h invitationHandler) Handle(ctx context.Context, c InvitationRequest) (any
 		err = h.store.RevokeInvitation(ctx, k, c.ID, owner, actor)
 	case "reserve":
 		hash, e := a.InvitationHash(c.Code)
-		if e != nil || !validID(c.RequestID) {
+		if e != nil || !validID(c.RequestID) || c.Key != "" && !validID(c.Key) {
 			return nil, campaign.ErrInvalid
 		}
-		return h.store.ReserveInvitation(ctx, k, hash, c.RequestID)
+		return h.store.ReserveInvitation(ctx, k, hash, c.RequestID, c.Key)
 	case "confirm", "release":
-		if !campaign.ValidCode(c.ReservationID) || c.Action == "confirm" && !validID(c.UserID) {
+		// A caller that lost the reply to its reserve releases by the user.
+		lost := c.Action == "release" && c.ReservationID == "" && validID(c.UserID)
+		if !lost && !campaign.ValidCode(c.ReservationID) || c.Action == "confirm" && !validID(c.UserID) {
 			return nil, campaign.ErrInvalid
 		}
 		err = h.store.FinishInvitation(ctx, k, c.ReservationID, c.UserID, c.Action == "release")
