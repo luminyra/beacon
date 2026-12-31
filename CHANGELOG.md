@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [sdk/kotlin 0.2.0] - 2026-12-31
+
+Released as `sdk/kotlin/v0.2.0`.
+
+### Added
+
+- clients: The Kotlin client is a Kotlin Multiplatform library for the JVM, Android and iOS.
+
+### Changed
+
+- clients: **Breaking** in Kotlin: `httpClient` is a Ktor `HttpClient` instead of an `OkHttpClient`, network failures are `kotlinx.io.IOException` (still `java.io.IOException` on the JVM and Android), and Android needs API 26.
+- clients: In Kotlin, `BeaconAttribution.track` reports the platform `ios` on iOS unless you name one. Elsewhere it stays `android`.
+
 ## [0.6.0] - 2026-12-31
 
 Released as `v0.6.0`.

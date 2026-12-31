@@ -1,10 +1,11 @@
 package dev.luminyra.beacon
 
+import io.ktor.http.URLProtocol
+import io.ktor.http.decodeURLQueryComponent
+import kotlin.time.Clock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val WINDOW = 30L * 24 * 60 * 60 * 1000
 private val codePattern = Regex("[A-Za-z0-9_-]{22}")
@@ -18,17 +19,28 @@ data class AttributionSnapshot(
     override fun toString() = "AttributionSnapshot([redacted])"
 }
 
+/** What events carry unless the app names a platform. */
+internal expect val platformName: String
+
+/** The values of a query parameter. Broken escapes elsewhere in a link do not matter. */
+private fun query(url: String, name: String): List<String> {
+    fun decode(part: String) = runCatching { part.decodeURLQueryComponent(plusIsSpace = true) }.getOrDefault(part)
+    return url.substringBefore('#').substringAfter('?', "").split('&')
+        .filter { decode(it.substringBefore('=')) == name }.map { decode(it.substringAfter('=', "")) }
+}
+
 /** One instance per app, environment and local user profile. No disk writes by default. */
 class BeaconAttribution(
     private val client: BeaconClient,
     private val scope: String,
     landingOrigins: Set<String>,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val origins = landingOrigins.map {
-        it.toHttpUrl().also { url ->
-            require(url.isHttps && url.encodedPath == "/" && url.query == null && url.fragment == null &&
-                url.username.isEmpty() && url.password.isEmpty())
+        webUrl(it).also { url ->
+            require(url.protocol == URLProtocol.HTTPS && url.encodedPath in setOf("", "/") && '?' !in it && '#' !in it) {
+                "Invalid landing origin"
+            }
         }
     }
     private val mutex = Mutex()
@@ -63,16 +75,16 @@ class BeaconAttribution(
     /** Accept only an unambiguous, allowlisted landing URL. Replays never extend the window. */
     suspend fun capture(url: String): Boolean = mutex.withLock {
         if (!allowed) return@withLock false
-        val link = url.toHttpUrlOrNull() ?: return@withLock false
-        if (!link.isHttps || link.username.isNotEmpty() || link.password.isNotEmpty() ||
-            origins.none { it.host == link.host && it.port == link.port }) return@withLock false
-        val touch = link.queryParameterValues("bc").singleOrNull() ?: return@withLock false
+        val link = runCatching { webUrl(url.substringBefore('#').substringBefore('?')) }.getOrNull()
+            ?: return@withLock false
+        if (link.protocol != URLProtocol.HTTPS || origins.none { it.host == link.host && it.port == link.port }) return@withLock false
+        val touch = query(url, "bc").singleOrNull() ?: return@withLock false
         if (!codePattern.matches(touch) || cached?.touch == touch) return@withLock false
         cached = AttributionSnapshot(scope, touch, now())
         true
     }
 
-    suspend fun track(event: String, platform: String? = "android"): Boolean = mutex.withLock {
+    suspend fun track(event: String, platform: String? = platformName): Boolean = mutex.withLock {
         val value = current() ?: return@withLock false
         require(eventPattern.matches(event))
         require(platform == null || platform.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
