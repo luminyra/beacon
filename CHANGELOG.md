@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+Released as `v0.7.0`.
+
 ### Added
 
 - Catalog items have a `revision`. A save that sends it back is refused with 409 when someone else saved the item in between, instead of undoing their change. Saves without it work as before.
