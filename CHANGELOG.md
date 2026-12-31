@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [sdk/typescript 0.1.1] - 2026-12-31
+
+Released as `sdk/typescript/v0.1.1`.
+
+### Added
+
+- clients: The TypeScript client is on npm: `npm install @luminyra/beacon`.
+
 ## [sdk/kotlin 0.2.0] - 2026-12-31
 
 Released as `sdk/kotlin/v0.2.0`.
