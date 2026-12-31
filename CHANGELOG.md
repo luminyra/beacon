@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Catalog items have a `revision`. A save that sends it back is refused with 409 when someone else saved the item in between, instead of undoing their change. Saves without it work as before.
+- Creating a campaign, channel, placement or link, or issuing invitation codes as an operator, takes an `Idempotency-Key` header, so that a retry after a lost reply does not create a second one.
+
 ## [sdk/typescript 0.1.1] - 2026-12-31
 
 Released as `sdk/typescript/v0.1.1`.

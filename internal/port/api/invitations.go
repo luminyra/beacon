@@ -32,6 +32,7 @@ func (s *server) invitationAdmin(w http.ResponseWriter, r *http.Request) error {
 		c.Action = "revoke"
 	} else {
 		c.Action = "issue"
+		c.Key = r.Header.Get("Idempotency-Key")
 		if err := readJSON(r, &c.Issue); err != nil {
 			return err
 		}

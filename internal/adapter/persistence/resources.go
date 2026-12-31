@@ -20,6 +20,10 @@ const activeLink = ` AND r.body->>'status'='active' AND c.body->>'status'='activ
  AND coalesce(nullif(c.body->>'starts_at','')::timestamptz, '-infinity') <= now()
  AND coalesce(nullif(c.body->>'ends_at','')::timestamptz, 'infinity') > now()`
 
+// bodyWithRevision is a resource as clients read it. The time of the last save,
+// in microseconds, names its revision.
+const bodyWithRevision = `r.body || jsonb_build_object('revision', (extract(epoch FROM r.updated_at)*1000000)::bigint::text)`
+
 func catalogPredicate(f campaign.CatalogFilter) (string, pgx.NamedArgs) {
 	sql := catalogFrom
 	args := pgx.NamedArgs{"app": f.App, "env": f.Env, "kind": string(f.Kind)}
@@ -51,7 +55,7 @@ func catalogPredicate(f campaign.CatalogFilter) (string, pgx.NamedArgs) {
 
 // State returns all resources for app and env ordered by creation time and ID.
 func (s *Store) State(ctx context.Context, app campaign.App, env string) (campaign.CatalogState, error) {
-	rows, err := s.db(ctx).Query(ctx, `SELECT kind,body FROM beacon_resources WHERE app=$1 AND env=$2 ORDER BY created_at,id`, app.ID, env)
+	rows, err := s.db(ctx).Query(ctx, `SELECT kind,`+bodyWithRevision+` FROM beacon_resources r WHERE app=$1 AND env=$2 ORDER BY created_at,id`, app.ID, env)
 	if err != nil {
 		return campaign.CatalogState{}, err
 	}
@@ -123,7 +127,7 @@ func (s *Store) CatalogPage(ctx context.Context, app campaign.App, filter campai
 		args["created"], args["after"] = cursor.Created, cursor.ID
 	}
 	args["limit"] = limit + 1
-	rows, err := tx.Query(ctx, "SELECT r.created_at,r.id,r.body,c.body,p.body,ch.body"+predicate+" ORDER BY r.created_at,r.id LIMIT @limit", args)
+	rows, err := tx.Query(ctx, "SELECT r.created_at,r.id,"+bodyWithRevision+",c.body,p.body,ch.body"+predicate+" ORDER BY r.created_at,r.id LIMIT @limit", args)
 	if err != nil {
 		return campaign.CatalogPage{}, err
 	}
@@ -176,10 +180,11 @@ func (s *Store) CatalogPage(ctx context.Context, app campaign.App, filter campai
 	return page, nil
 }
 
-// LockResourceForUpdate locks an existing resource row for update and returns its immutable fields.
+// LockResourceForUpdate locks an existing resource row for update and returns its
+// immutable fields and its revision.
 func (s *Store) LockResourceForUpdate(ctx context.Context, appID, env string, kind campaign.ResourceKind, id string) (campaign.ExistingResource, error) {
 	var old campaign.ExistingResource
-	err := s.db(ctx).QueryRow(ctx, `SELECT body FROM beacon_resources WHERE app=$1 AND env=$2 AND kind=$3 AND id=$4 FOR UPDATE`, appID, env, string(kind), id).Scan(&old)
+	err := s.db(ctx).QueryRow(ctx, `SELECT `+bodyWithRevision+` FROM beacon_resources r WHERE app=$1 AND env=$2 AND kind=$3 AND id=$4 FOR UPDATE`, appID, env, string(kind), id).Scan(&old)
 	return old, mapNotFound(err)
 }
 
@@ -190,10 +195,20 @@ func (s *Store) LockResourceForShare(ctx context.Context, appID, env string, kin
 	return mapNotFound(err)
 }
 
-// InsertResource inserts a newly created catalog resource.
+// InsertResource inserts a newly created catalog resource. Inserting the same
+// one again changes nothing.
 func (s *Store) InsertResource(ctx context.Context, appID, env string, kind campaign.ResourceKind, id, actor string, body any) error {
-	_, err := s.db(ctx).Exec(ctx, `INSERT INTO beacon_resources(app,env,kind,id,body,creator,editor) VALUES ($1,$2,$3,$4,$5,$6,$6)`,
+	tag, err := s.db(ctx).Exec(ctx, `INSERT INTO beacon_resources(app,env,kind,id,body,creator,editor) VALUES ($1,$2,$3,$4,$5,$6,$6) ON CONFLICT (id) DO NOTHING`,
 		appID, env, string(kind), id, body, actor)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err
+	}
+	var same bool
+	err = s.db(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT FROM beacon_resources WHERE app=$1 AND env=$2 AND kind=$3 AND id=$4 AND body=$5)`,
+		appID, env, string(kind), id, body).Scan(&same)
+	if err == nil && !same {
+		return campaign.ErrAlreadyCreated
+	}
 	return err
 }
 

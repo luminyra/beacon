@@ -121,6 +121,32 @@ func (s *Store) OpenInvitations(ctx context.Context, k scope, inviter string) (i
  AND max_uses>(SELECT count(confirmed_at) FROM beacon_reservations r WHERE (r.app,r.env,r.invite_id)=(i.app,i.env,i.id))`, k.App, k.Env, inviter).Scan(&n)
 	return n, err
 }
+
+// WithdrawBatch deletes the codes of a batch whose reply was lost, so that new
+// ones can take their place. It is for codes that nobody has seen: one that was
+// used or revoked is a conflict. Calls for the same batch wait for each other.
+func (s *Store) WithdrawBatch(ctx context.Context, k scope, batch string) error {
+	q := s.db(ctx)
+	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, k.Env+":"+k.App+":batch:"+batch); err != nil {
+		return err
+	}
+	// Reserving a code locks its row too.
+	if _, err := q.Exec(ctx, `SELECT FROM beacon_invitations WHERE app=$1 AND env=$2 AND batch_id=$3 ORDER BY id FOR UPDATE`, k.App, k.Env, batch); err != nil {
+		return err
+	}
+	var seen bool
+	err := q.QueryRow(ctx, `SELECT EXISTS(SELECT FROM beacon_invitations i WHERE app=$1 AND env=$2 AND batch_id=$3 AND (revoked_at IS NOT NULL
+ OR EXISTS(SELECT FROM beacon_reservations r WHERE (r.app,r.env,r.invite_id)=(i.app,i.env,i.id))))`, k.App, k.Env, batch).Scan(&seen)
+	if err != nil {
+		return err
+	}
+	if seen {
+		return campaign.ErrInvitationConflict
+	}
+	_, err = q.Exec(ctx, `DELETE FROM beacon_invitations WHERE app=$1 AND env=$2 AND batch_id=$3`, k.App, k.Env, batch)
+	return err
+}
+
 func (s *Store) AddInvitation(ctx context.Context, k scope, i campaign.Invitation, hash, creator string) (bool, error) {
 	tag, err := s.db(ctx).Exec(ctx, `INSERT INTO beacon_invitations(app,env,id,batch_id,inviter,admin,creator,code_hash,code_hint,max_uses,created_at,expires_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, k.App, k.Env, i.ID, i.BatchID, i.InviterID, i.Admin, creator, hash, i.CodeHint, i.MaxUses, i.CreatedAt, i.ExpiresAt)

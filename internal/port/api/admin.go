@@ -138,6 +138,7 @@ func (s *server) adminAction(w http.ResponseWriter, r *http.Request) error {
 		AppID:    appID,
 		Env:      env,
 		Kind:     campaign.ResourceKind(action),
+		Key:      r.Header.Get("Idempotency-Key"),
 	}
 	switch cmd.Kind {
 	case campaign.KindCampaigns:

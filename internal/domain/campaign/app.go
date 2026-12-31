@@ -4,8 +4,10 @@ package campaign
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -108,6 +110,14 @@ func NewCode() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+// CodeOf derives an identifier like those of NewCode from parts, the same one
+// for the same parts.
+func CodeOf(parts ...string) string {
+	b, _ := json.Marshal(parts)
+	sum := sha256.Sum256(b)
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
 }
 
 // SafeURL validates that s is an HTTPS URL (or loopback HTTP when allowLocal is

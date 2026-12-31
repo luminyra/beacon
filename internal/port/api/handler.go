@@ -92,6 +92,10 @@ func mapError(err error) (int, string) {
 		return http.StatusConflict, campaign.ErrInvitationConflict.Error()
 	case errors.Is(err, campaign.ErrConflict):
 		return http.StatusConflict, campaign.ErrConflict.Error()
+	case errors.Is(err, campaign.ErrChanged):
+		return http.StatusConflict, campaign.ErrChanged.Error()
+	case errors.Is(err, campaign.ErrAlreadyCreated):
+		return http.StatusConflict, campaign.ErrAlreadyCreated.Error()
 	case errors.Is(err, campaign.ErrUnavailable):
 		return http.StatusNotFound, campaign.ErrUnavailable.Error()
 	case errors.Is(err, campaign.ErrForbidden):

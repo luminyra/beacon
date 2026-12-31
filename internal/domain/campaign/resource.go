@@ -26,6 +26,10 @@ func ValidKind(kind ResourceKind) bool {
 type Resource struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Revision names the saved state that a catalog read returned. A save that
+	// carries one is refused when another save came in between. It is not
+	// stored with the resource.
+	Revision string `json:"revision,omitempty"`
 }
 
 // Channel represents a marketing distribution channel.
@@ -66,6 +70,7 @@ type ExistingResource struct {
 	Channel   string `json:"channel"`
 	Campaign  string `json:"campaign"`
 	Placement string `json:"placement"`
+	Revision  string `json:"revision"`
 }
 
 // ResolvedTarget is a fully resolved short link or personal referral share.

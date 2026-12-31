@@ -114,7 +114,7 @@ by its deployment configuration.
 | GET /v1/admin/state | Catalog for app_id and env. Personal links and identities are never listed. |
 | GET /v1/admin/summary | Counts of campaigns, channels, placements and links for app_id and env, plus eligible_campaigns (campaigns available for new links). |
 | GET /v1/admin/catalog | One page of the requested kind in app_id and env, with related campaigns, placements and channels referenced by the page. |
-| POST /v1/admin/{kind} | Full object for campaigns, channels, placements or links. Omit id to create. Requires app_id and env. |
+| POST /v1/admin/{kind} | Full object for campaigns, channels, placements or links. Omit id to create. Requires app_id and env. See [saving](#saving-catalog-objects) for retries and concurrent changes. |
 | POST /v1/admin/funnel | Report for app_id and env. Body contains startTime, endTime, steps, optional campaign, channel, placement, link, referral and attribution. |
 
 For catalog pages, pass `kind` (campaigns, channels, placements or links) and
@@ -127,6 +127,17 @@ windows. Each links page includes `active_count` over all matching pages.
 The default `limit` is 20 (maximum 100). Results are ordered by creation
 time, then ID. Send `next_cursor` as `cursor` with the same scope and filters
 to continue. The final page omits `next_cursor`.
+
+### Saving catalog objects
+
+Every catalog item has a `revision`. Send it back with a save, and Beacon
+answers 409 when the item was saved by anyone in between, so that nobody's
+change is undone unseen. Read the item again then. A save without `revision`
+overwrites the item, and the answer to a save has none.
+
+Send an `Idempotency-Key` header with a create to make a retry safe. The same
+key, kind and content from the same operator return the item created first; the
+same key with other content returns 409.
 
 The reporting interval is half-open and at most 93 days. The 1–12 ordered
 steps return event count, distinct visitors and visitors reaching the step
@@ -195,7 +206,11 @@ lexicographic ID order, with a default limit of 50 and maximum of 100.
 
 - POST `/v1/admin/invitations` accepts `count` (1–100), optional `maxUses`
   (1–10000), `expiresAt` (up to 90 days) and `inviterId`. The atomic batch
-  returns `batchId` and `items` with plaintext `code` only on issuance.
+  returns `batchId` and `items` with plaintext `code` only on issuance. With an
+  `Idempotency-Key` header, a retry under the same key by the same operator
+  replaces the batch: it returns new codes under the same `batchId`, and those
+  of the lost reply stop working. Once one of them was used or revoked, it
+  returns 409. Use a new key for each batch.
 - GET `/v1/admin/invitations` optionally filters by `batchId`. Item fields
   include `id`, `batchId`, `inviterId`, `admin`, `codeHint`, `maxUses`,
   `usedCount`, `reservedCount`, `createdAt`, `expiresAt` and `status`

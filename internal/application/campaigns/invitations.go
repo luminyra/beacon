@@ -10,6 +10,7 @@ import (
 
 type InvitationStore interface {
 	OpenInvitations(context.Context, campaign.InvitationScope, string) (int, error)
+	WithdrawBatch(ctx context.Context, k campaign.InvitationScope, batch string) error
 	AddInvitation(context.Context, campaign.InvitationScope, campaign.Invitation, string, string) (bool, error)
 	ImportInvitation(context.Context, campaign.InvitationScope, campaign.LegacyInvitation) error
 	RevokeInvitation(context.Context, campaign.InvitationScope, string, string, string) error
@@ -67,7 +68,8 @@ type InvitationRequest struct {
 	Filter                                                campaign.InviteFilter
 	ID, InviterID, Code, RequestID, ReservationID, UserID string
 	Admin                                                 bool
-	// Key says whose hold a reserve asks for; see README.md.
+	// Key says whose hold a reserve asks for, and which batch an operator's
+	// issue makes; see README.md.
 	Key string
 }
 
@@ -195,6 +197,17 @@ func (h invitationHandler) issue(ctx context.Context, k campaign.InvitationScope
 		}
 	}
 	page := campaign.InvitationPage[campaign.Invitation]{BatchID: campaign.NewCode()}
+	if c.Operator != nil && c.Key != "" {
+		if !validID(c.Key) {
+			return nil, campaign.ErrInvalid
+		}
+		// The codes themselves are not kept, so a retry cannot return them
+		// again. It replaces them.
+		page.BatchID = campaign.CodeOf("invitations", k.Env, k.App, actor, c.Key)
+		if err := h.store.WithdrawBatch(ctx, k, page.BatchID); err != nil {
+			return nil, err
+		}
+	}
 	for range spec.Count {
 		for attempt := 0; ; attempt++ {
 			if attempt >= 8 {

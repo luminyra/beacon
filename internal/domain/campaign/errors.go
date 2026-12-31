@@ -7,6 +7,8 @@ var (
 	ErrInvitationConflict = errors.New("invitation conflict")
 	ErrInvalid            = errors.New("invalid request")
 	ErrConflict           = errors.New("enrollment conflicts with the deployment configuration")
+	ErrChanged            = errors.New("changed by someone else since it was read")
+	ErrAlreadyCreated     = errors.New("already created with other content")
 	ErrUnavailable        = errors.New("unavailable")
 	ErrForbidden          = errors.New("forbidden")
 	ErrUnauthorized       = errors.New("unauthorized")
@@ -18,6 +20,8 @@ var (
 func IsRefusal(err error) bool {
 	return errors.Is(err, ErrInvitationConflict) || errors.Is(err, ErrInvalid) ||
 		errors.Is(err, ErrConflict) ||
+		errors.Is(err, ErrChanged) ||
+		errors.Is(err, ErrAlreadyCreated) ||
 		errors.Is(err, ErrUnavailable) ||
 		errors.Is(err, ErrForbidden) ||
 		errors.Is(err, ErrUnauthorized)

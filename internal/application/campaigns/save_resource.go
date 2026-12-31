@@ -16,12 +16,17 @@ type SaveResourceCmd struct {
 	Channel   *campaign.Channel
 	Placement *campaign.Placement
 	Link      *campaign.Link
+	// Key makes a create with the same content idempotent; see README.md.
+	Key string
 }
 
 // Validate checks structural preconditions before opening a transaction.
 func (c SaveResourceCmd) Validate() error {
 	if !campaign.ValidKind(c.Kind) {
 		return campaign.ErrUnavailable
+	}
+	if c.Key != "" && !validID(c.Key) {
+		return campaign.ErrInvalid
 	}
 	switch c.Kind {
 	case campaign.KindCampaigns:
@@ -63,7 +68,7 @@ func (h saveResourceHandler) Handle(ctx context.Context, cmd SaveResourceCmd) (a
 		if err := h.validatePreTx(&c.Name, c.Goal); err != nil {
 			return nil, err
 		}
-		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd.Kind, &c.ID)
+		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd, &c.Resource)
 		if err != nil {
 			return nil, err
 		}
@@ -80,7 +85,7 @@ func (h saveResourceHandler) Handle(ctx context.Context, cmd SaveResourceCmd) (a
 		if err := h.validatePreTx(&ch.Name, ""); err != nil {
 			return nil, err
 		}
-		isCreate, _, err := h.prepareID(ctx, a.ID, cmd.Kind, &ch.ID)
+		isCreate, _, err := h.prepareID(ctx, a.ID, cmd, &ch)
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +102,7 @@ func (h saveResourceHandler) Handle(ctx context.Context, cmd SaveResourceCmd) (a
 		if err := h.validatePreTx(&p.Name, ""); err != nil {
 			return nil, err
 		}
-		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd.Kind, &p.ID)
+		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd, &p.Resource)
 		if err != nil {
 			return nil, err
 		}
@@ -117,7 +122,7 @@ func (h saveResourceHandler) Handle(ctx context.Context, cmd SaveResourceCmd) (a
 		if err := h.validatePreTx(&l.Name, ""); err != nil {
 			return nil, err
 		}
-		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd.Kind, &l.ID)
+		isCreate, existing, err := h.prepareID(ctx, a.ID, cmd, &l.Resource)
 		if err != nil {
 			return nil, err
 		}
@@ -150,14 +155,22 @@ func (h saveResourceHandler) validatePreTx(name *string, goal string) error {
 	return nil
 }
 
-func (h saveResourceHandler) prepareID(ctx context.Context, appID string, kind campaign.ResourceKind, id *string) (bool, campaign.ExistingResource, error) {
-	if *id == "" {
-		*id = h.newCode()
+func (h saveResourceHandler) prepareID(ctx context.Context, appID string, cmd SaveResourceCmd, r *campaign.Resource) (bool, campaign.ExistingResource, error) {
+	read := r.Revision
+	r.Revision = ""
+	if r.ID == "" {
+		r.ID = h.newCode()
+		if cmd.Key != "" {
+			r.ID = campaign.CodeOf(string(cmd.Kind), h.resolver.cfg.Env, appID, cmd.Identity.UserID, cmd.Key)
+		}
 		return true, campaign.ExistingResource{}, nil
 	}
-	existing, err := h.resources.LockResourceForUpdate(ctx, appID, h.resolver.cfg.Env, kind, *id)
+	existing, err := h.resources.LockResourceForUpdate(ctx, appID, h.resolver.cfg.Env, cmd.Kind, r.ID)
 	if err != nil {
 		return false, campaign.ExistingResource{}, err
+	}
+	if read != "" && read != existing.Revision {
+		return false, campaign.ExistingResource{}, campaign.ErrChanged
 	}
 	return false, existing, nil
 }
