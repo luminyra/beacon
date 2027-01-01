@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+Released as `v0.8.0`.
+
 ### Added
 
 - Operators change the rules of an app at run time: its destinations, attribution, attribution window, events and conversions, with `GET` and `POST /v1/admin/settings`. A save is refused with 409 when someone else saved in between, or when it takes a destination away from an active campaign. `GET /v1/admin/settings/changes` lists who changed what.
