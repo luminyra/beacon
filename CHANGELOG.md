@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Operators change the rules of an app at run time: its destinations, attribution, attribution window, events and conversions, with `GET` and `POST /v1/admin/settings`. A save is refused with 409 when someone else saved in between, or when it takes a destination away from an active campaign. `GET /v1/admin/settings/changes` lists who changed what.
+- It takes the new role `beacon_settings`, or the app's `settings_role`, in addition to its `admin_role`. Nobody has it until it is granted.
+- The attribution window can be 1 to 90 days. Touches are kept for the window, and for 30 days at least. Registrations in reports still count for 30 days, as Mast does.
+- Migration `004_settings.sql` adds the tables `beacon_settings` and `beacon_settings_changes`. Save no settings until every replica runs this version: an older one goes by its configuration file, and deletes touches after 30 days.
+
+### Changed
+
+- An app without saved settings works by its configuration file and a window of 30 days, as before.
+- A conversion is answered with 503 instead of 401 when the database fails while Beacon looks up the app.
+
 ## [0.7.0] - 2027-01-01
 
 Released as `v0.7.0`.

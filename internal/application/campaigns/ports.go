@@ -41,20 +41,26 @@ type EnrollmentStore interface {
 // TrafficStore persists touches, shares, bindings, conversions and user erasure.
 type TrafficStore interface {
 	RecordTouchAndRedirect(ctx context.Context, touch, anon, appID, env string, dims map[string]string, inviter string) error
-	FindActiveTouchApp(ctx context.Context, env, touch string) (string, error)
+	// FindTouch returns the app of a touch that is still kept, and its age.
+	FindTouch(ctx context.Context, env, touch string) (appID string, age time.Duration, err error)
 	RecordEventDelivery(ctx context.Context, env, touch, event, platform string) error
 	UpsertShare(ctx context.Context, code, linkID, inviter string) (string, error)
-	BindTouch(ctx context.Context, appID, env, touch, subject string) error
+	// BindTouch claims a touch no older than window.
+	BindTouch(ctx context.Context, appID, env, touch, subject string, window time.Duration) error
 	ForgetUser(ctx context.Context, appID, env, subject string) error
 	// DeleteUser does what ForgetUser does, and erases the user's invitations.
 	DeleteUser(ctx context.Context, appID, env, subject string) error
-	RecordConversionDelivery(ctx context.Context, appID, env, deliveryID, event, subject string, occurred time.Time, attribution string) error
+	// RecordConversionDelivery credits a touch of app that the outcome followed
+	// within the app's window.
+	RecordConversionDelivery(ctx context.Context, app campaign.App, env, deliveryID, event, subject string, occurred time.Time) error
 }
 
 // DeliveryStore manages the durable analytics delivery queue and touch expiry.
 type DeliveryStore interface {
 	LeaseDelivery(ctx context.Context, appID, env string) (campaign.Delivery, bool, error)
 	CompleteDelivery(ctx context.Context, appID, env, id string) error
+	// PurgeExpiredTouches deletes touches past their app's retention, and gives
+	// up deliveries older than campaign.RetentionDays.
 	PurgeExpiredTouches(ctx context.Context, env string) error
 }
 

@@ -31,12 +31,21 @@ func (h trackEventHandler) Handle(ctx context.Context, cmd TrackEventCmd) (struc
 	if cmd.OptedOut {
 		return struct{}{}, nil
 	}
-	appID, err := h.traffic.FindActiveTouchApp(ctx, h.resolver.cfg.Env, cmd.Touch)
+	appID, age, err := h.traffic.FindTouch(ctx, h.resolver.cfg.Env, cmd.Touch)
 	if err != nil {
 		return struct{}{}, err
 	}
 	a, err := h.resolver.resolveApp(ctx, appID)
-	if err != nil || !a.AllowsEvent(cmd.Event) {
+	if err != nil {
+		if campaign.IsRefusal(err) {
+			err = campaign.ErrInvalid
+		}
+		return struct{}{}, err
+	}
+	if age >= a.Window() {
+		return struct{}{}, campaign.ErrUnavailable
+	}
+	if !a.AllowsEvent(cmd.Event) {
 		return struct{}{}, campaign.ErrInvalid
 	}
 	return struct{}{}, h.traffic.RecordEventDelivery(ctx, h.resolver.cfg.Env, cmd.Touch, cmd.Event, cmd.Platform)

@@ -2,7 +2,7 @@ package campaigns
 
 import "context"
 
-// PurgeTouchesCmd deletes touches older than the 720-hour attribution window.
+// PurgeTouchesCmd deletes touches past the retention of their app.
 type PurgeTouchesCmd struct{}
 
 type purgeTouchesHandler struct {

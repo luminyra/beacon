@@ -64,6 +64,13 @@ func (h saveResourceHandler) Handle(ctx context.Context, cmd SaveResourceCmd) (a
 	var id string
 	switch cmd.Kind {
 	case campaign.KindCampaigns:
+		// Its destination stays allowed until the campaign is stored.
+		if err := h.resolver.settings.LockSettings(ctx, a.ID, h.resolver.cfg.Env, false); err != nil {
+			return nil, err
+		}
+		if a, err = h.resolver.authorizeAdmin(ctx, cmd.Identity, cmd.AppID, cmd.Env); err != nil {
+			return nil, err
+		}
 		c := *cmd.Campaign
 		if err := h.validatePreTx(&c.Name, c.Goal); err != nil {
 			return nil, err

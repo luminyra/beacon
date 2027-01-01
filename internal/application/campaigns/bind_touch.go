@@ -31,5 +31,5 @@ func (h bindTouchHandler) Handle(ctx context.Context, cmd BindTouchCmd) (struct{
 	}
 	// Deliberately return the same response for unknown, self and already
 	// claimed touches. A bearer cannot use this API to discover an inviter.
-	return struct{}{}, h.traffic.BindTouch(ctx, a.ID, h.resolver.cfg.Env, cmd.Touch, cmd.Identity.UserID)
+	return struct{}{}, h.traffic.BindTouch(ctx, a.ID, h.resolver.cfg.Env, cmd.Touch, cmd.Identity.UserID, a.Window())
 }

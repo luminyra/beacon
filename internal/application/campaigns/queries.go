@@ -22,6 +22,7 @@ type QueryDeps struct {
 	Config      campaign.Config
 	Resources   ResourceStore
 	Enrollments EnrollmentStore
+	Settings    SettingsStore
 	Health      HealthChecker
 	Analytics   AnalyticsClient
 }
@@ -30,7 +31,7 @@ type QueryDeps struct {
 func NewQueries(deps QueryDeps) *Queries {
 	return &Queries{
 		invitations: deps.Invitations,
-		resolver:    appResolver{cfg: deps.Config, enrollments: deps.Enrollments},
+		resolver:    appResolver{cfg: deps.Config, enrollments: deps.Enrollments, settings: deps.Settings},
 		resources:   deps.Resources,
 		health:      deps.Health,
 		analytics:   deps.Analytics,
@@ -47,14 +48,16 @@ func (q *Queries) CanProvision(id campaign.Identity) bool {
 	return campaign.CanProvision(id, q.resolver.cfg.Enrollment)
 }
 
-// ActiveApps returns all static apps plus currently activated enrollment targets.
+// ActiveApps returns all static apps plus currently activated enrollment
+// targets, as the deployment configures them.
 func (q *Queries) ActiveApps(ctx context.Context) ([]campaign.App, error) {
 	return q.resolver.activeApps(ctx)
 }
 
-// ResolveApp resolves an app profile and ensures it is currently enabled.
+// ResolveApp resolves an app profile, as configured, and ensures it is
+// currently enabled.
 func (q *Queries) ResolveApp(ctx context.Context, appID string) (campaign.App, error) {
-	return q.resolver.resolveApp(ctx, appID)
+	return q.resolver.enabledApp(ctx, appID)
 }
 
 // AuthorizeAdmin verifies that id may administer appID in env.
@@ -65,7 +68,10 @@ func (q *Queries) AuthorizeAdmin(ctx context.Context, id campaign.Identity, appI
 // AuthorizeConversion verifies that appID is enabled and authHeader matches its
 // conversion key.
 func (q *Queries) AuthorizeConversion(ctx context.Context, appID, authHeader string) error {
-	a, err := q.resolver.resolveApp(ctx, appID)
+	a, err := q.resolver.enabledApp(ctx, appID)
+	if err != nil && !campaign.IsRefusal(err) {
+		return err
+	}
 	if err != nil || !a.CheckConversionKey(authHeader) {
 		return campaign.ErrUnauthorized
 	}
@@ -104,9 +110,14 @@ func (q *Queries) Operator(ctx context.Context, id campaign.Identity, selectedAp
 		CanEnroll:    provision,
 	}
 	if chosen != nil {
-		out.Events = chosen.EventsVocabulary()
-		out.Attribution = chosen.Attribution
-		out.Destinations = chosen.Destinations
+		a, _, err := q.resolver.withSettings(ctx, *chosen)
+		if err != nil {
+			return campaign.OperatorInfo{}, err
+		}
+		out.Events = a.EventsVocabulary()
+		out.Attribution = a.Attribution
+		out.WindowDays = a.Settings().WindowDays
+		out.Destinations = a.Destinations
 	}
 	return out, nil
 }

@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// AttributionWindow is the 30-day (720h) retention and attribution window for touches.
-const AttributionWindow = 720 * time.Hour
-
 // ShareLink is a stable personal referral link issued to an inviter.
 type ShareLink struct {
 	Code string `json:"code"`

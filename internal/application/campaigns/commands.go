@@ -15,6 +15,7 @@ type CommandDeps struct {
 	Config      campaign.Config
 	Resources   ResourceStore
 	Enrollments EnrollmentStore
+	Settings    SettingsStore
 	Traffic     TrafficStore
 	Delivery    DeliveryStore
 	Tx          Transactor
@@ -29,6 +30,7 @@ type CommandDeps struct {
 type Commands struct {
 	Invitation       writ.Command[InvitationRequest, any]
 	SaveResource     writ.Command[SaveResourceCmd, any]
+	SaveSettings     writ.Command[SaveSettingsCmd, AppSettings]
 	EnrollApp        writ.Command[EnrollAppCmd, EnrollAppResult]
 	RecordRedirect   writ.Command[RecordRedirectCmd, RecordRedirectResult]
 	TrackEvent       writ.Command[TrackEventCmd, struct{}]
@@ -54,7 +56,7 @@ func NewCommands(deps CommandDeps) *Commands {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	resolver := appResolver{cfg: deps.Config, enrollments: deps.Enrollments}
+	resolver := appResolver{cfg: deps.Config, enrollments: deps.Enrollments, settings: deps.Settings}
 
 	base := append(slices.Clone(deps.Layers),
 		writ.Log(logger, writ.RefusedWhen(campaign.IsRefusal), writ.ErrorValue(safeLogError)),
@@ -69,6 +71,7 @@ func NewCommands(deps CommandDeps) *Commands {
 		Invitation: writ.NewCommand("beacon.Invitation", invitationHandler{resolver, deps.Invitations, now}, txLayers...),
 		SaveResource: writ.NewCommand("beacon.SaveResource",
 			saveResourceHandler{resolver: resolver, resources: deps.Resources, newCode: newCode}, txLayers...),
+		SaveSettings: writ.NewCommand("beacon.SaveSettings", saveSettingsHandler{resolver: resolver, now: now}, txLayers...),
 		EnrollApp: writ.NewCommand("beacon.EnrollApp",
 			enrollAppHandler{resolver: resolver, enrollments: deps.Enrollments}, base...),
 		RecordRedirect: writ.NewCommand("beacon.RecordRedirect",

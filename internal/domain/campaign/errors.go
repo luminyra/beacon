@@ -21,6 +21,7 @@ func IsRefusal(err error) bool {
 	return errors.Is(err, ErrInvitationConflict) || errors.Is(err, ErrInvalid) ||
 		errors.Is(err, ErrConflict) ||
 		errors.Is(err, ErrChanged) ||
+		errors.Is(err, ErrDestinationInUse) ||
 		errors.Is(err, ErrAlreadyCreated) ||
 		errors.Is(err, ErrUnavailable) ||
 		errors.Is(err, ErrForbidden) ||

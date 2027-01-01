@@ -31,7 +31,7 @@ type forgetUserHandler struct {
 }
 
 func (h forgetUserHandler) Handle(ctx context.Context, cmd ForgetUserCmd) (struct{}, error) {
-	a, err := h.resolver.resolveApp(ctx, cmd.AppID)
+	a, err := h.resolver.enabledApp(ctx, cmd.AppID)
 	if err != nil {
 		return struct{}{}, err
 	}

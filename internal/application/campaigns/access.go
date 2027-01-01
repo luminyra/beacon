@@ -12,6 +12,7 @@ import (
 type appResolver struct {
 	cfg         campaign.Config
 	enrollments EnrollmentStore
+	settings    SettingsStore
 }
 
 func (r appResolver) enabled(ctx context.Context, a campaign.App, prepared bool) (bool, error) {
@@ -31,7 +32,22 @@ func (r appResolver) enabled(ctx context.Context, a campaign.App, prepared bool)
 	return true, nil
 }
 
+// resolveApp returns an enabled app with the settings that hold for it.
 func (r appResolver) resolveApp(ctx context.Context, appID string) (campaign.App, error) {
+	a, err := r.enabledApp(ctx, appID)
+	if err != nil {
+		return campaign.App{}, err
+	}
+	a, _, err = r.withSettings(ctx, a)
+	if err != nil {
+		return campaign.App{}, err
+	}
+	return a, nil
+}
+
+// enabledApp returns an enabled app as configured, without its settings, for
+// what does not depend on them.
+func (r appResolver) enabledApp(ctx context.Context, appID string) (campaign.App, error) {
 	a, prepared := r.cfg.Profile(appID)
 	ok, err := r.enabled(ctx, a, prepared)
 	if err != nil {
@@ -43,6 +59,7 @@ func (r appResolver) resolveApp(ctx context.Context, appID string) (campaign.App
 	return a, nil
 }
 
+// activeApps returns the enabled apps as configured, without their settings.
 func (r appResolver) activeApps(ctx context.Context) ([]campaign.App, error) {
 	if len(r.cfg.Enrollment.Targets) == 0 {
 		return r.cfg.Apps, nil
@@ -60,7 +77,22 @@ func (r appResolver) activeApps(ctx context.Context) ([]campaign.App, error) {
 	return out, nil
 }
 
+// authorizeAdmin returns the app that id manages with the settings that hold for
+// it.
 func (r appResolver) authorizeAdmin(ctx context.Context, id campaign.Identity, appID, env string) (campaign.App, error) {
+	a, err := r.manage(ctx, id, appID, env)
+	if err != nil {
+		return campaign.App{}, err
+	}
+	a, _, err = r.withSettings(ctx, a)
+	if err != nil {
+		return campaign.App{}, err
+	}
+	return a, nil
+}
+
+// manage returns the app that id manages as configured, without its settings.
+func (r appResolver) manage(ctx context.Context, id campaign.Identity, appID, env string) (campaign.App, error) {
 	a, prepared := r.cfg.Profile(appID)
 	if a.ID == "" || !campaign.Manages(id, a) || env != r.cfg.Env {
 		return campaign.App{}, campaign.ErrForbidden
@@ -86,6 +118,9 @@ func (r appResolver) resolveTarget(ctx context.Context, resources ResourceStore,
 	}
 	t.Link, t.Campaign, t.Placement, t.Inviter = link, camp, placement, inviter
 	t.App, err = r.resolveApp(ctx, appID)
+	if err != nil && !campaign.IsRefusal(err) {
+		return campaign.ResolvedTarget{}, err
+	}
 	if err != nil || !t.IsResolvableAt(now) {
 		return campaign.ResolvedTarget{}, campaign.ErrUnavailable
 	}

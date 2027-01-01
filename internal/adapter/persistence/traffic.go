@@ -20,12 +20,13 @@ func (s *Store) RecordTouchAndRedirect(ctx context.Context, touch, anon, appID, 
 	return err
 }
 
-// FindActiveTouchApp finds the app owning touch if it is within the 720-hour window.
-func (s *Store) FindActiveTouchApp(ctx context.Context, env, touch string) (string, error) {
+// FindTouch returns the app of a touch and how long ago it was.
+func (s *Store) FindTouch(ctx context.Context, env, touch string) (string, time.Duration, error) {
 	var app string
-	err := s.db(ctx).QueryRow(ctx, `SELECT app FROM beacon_touches WHERE token=$1 AND env=$2 AND occurred>now()-interval '720 hours'`,
-		touch, env).Scan(&app)
-	return app, mapNotFound(err)
+	var milliseconds int64
+	err := s.db(ctx).QueryRow(ctx, `SELECT app,(extract(epoch FROM now()-occurred)*1000)::bigint FROM beacon_touches WHERE token=$1 AND env=$2`,
+		touch, env).Scan(&app, &milliseconds)
+	return app, time.Duration(milliseconds) * time.Millisecond, mapNotFound(err)
 }
 
 // RecordEventDelivery enqueues an anonymous event once per touch and event name.
@@ -44,14 +45,15 @@ func (s *Store) UpsertShare(ctx context.Context, code, linkID, inviter string) (
 	return token, err
 }
 
-// BindTouch claims an eligible unbound non-self-invited touch and enqueues a login delivery.
-func (s *Store) BindTouch(ctx context.Context, appID, env, touch, subject string) error {
+// BindTouch claims an unbound non-self-invited touch within window and enqueues
+// a login delivery.
+func (s *Store) BindTouch(ctx context.Context, appID, env, touch, subject string, window time.Duration) error {
 	_, err := s.db(ctx).Exec(ctx, `WITH claimed AS (
  UPDATE beacon_touches SET subject=$1,bound=clock_timestamp()
- WHERE token=$2 AND app=$3 AND env=$4 AND subject='' AND inviter<>$1 AND occurred>now()-interval '720 hours'
+ WHERE token=$2 AND app=$3 AND env=$4 AND subject='' AND inviter<>$1 AND occurred>now()-$5::interval
  RETURNING app,env,anon,token,bound)
  INSERT INTO beacon_delivery(app,env,id,touch,name,platform,occurred)
- SELECT app,env,anon||':login',token,'login','',bound FROM claimed`, subject, touch, appID, env)
+ SELECT app,env,anon||':login',token,'login','',bound FROM claimed`, subject, touch, appID, env, window)
 	return err
 }
 
@@ -95,14 +97,17 @@ func (s *Store) erase(ctx context.Context, appID, env, subject string, stmts ...
 }
 
 // RecordConversionDelivery attributes a business conversion fact to the
-// subject's eligible first or last touch within the attribution window.
-func (s *Store) RecordConversionDelivery(ctx context.Context, appID, env, deliveryID, event, subject string, occurred time.Time, attribution string) error {
+// subject's eligible first or last touch within the app's window before it. A
+// fact that Mast would move to a later day is left out.
+func (s *Store) RecordConversionDelivery(ctx context.Context, app campaign.App, env, deliveryID, event, subject string, occurred time.Time) error {
 	_, err := s.db(ctx).Exec(ctx, `INSERT INTO beacon_delivery(app,env,id,touch,name,platform,occurred)
  SELECT app,env,$1,token,$2,'',$3 FROM beacon_touches
  WHERE subject=$4 AND app=$5 AND env=$6 AND occurred<=$3::timestamptz
- AND occurred>$3::timestamptz-interval '720 hours' AND occurred>now()-interval '720 hours'
+ AND occurred>$3::timestamptz-$8::interval AND occurred>now()-$9::interval
+ AND $3::timestamptz>now()-make_interval(hours => $10)
  ORDER BY CASE WHEN $7='first' THEN occurred END ASC,occurred DESC,token LIMIT 1
- ON CONFLICT DO NOTHING`, deliveryID, event, occurred, subject, appID, env, attribution)
+ ON CONFLICT DO NOTHING`, deliveryID, event, occurred, subject, app.ID, env, app.Attribution,
+		app.Window(), app.Retention(), campaign.RetentionDays*24)
 	return err
 }
 
@@ -132,8 +137,17 @@ func (s *Store) CompleteDelivery(ctx context.Context, appID, env, id string) err
 	return err
 }
 
-// PurgeExpiredTouches removes touches older than 720 hours (cascading pending deliveries).
+// PurgeExpiredTouches removes touches past the longer of RetentionDays and their
+// app's window (cascading their deliveries), and gives up deliveries that are
+// older than RetentionDays, whose touch a longer window may keep.
 func (s *Store) PurgeExpiredTouches(ctx context.Context, env string) error {
-	_, err := s.db(ctx).Exec(ctx, `DELETE FROM beacon_touches WHERE env=$1 AND occurred<=now()-interval '720 hours'`, env)
+	least := campaign.RetentionDays * 24
+	_, err := s.db(ctx).Exec(ctx, `DELETE FROM beacon_touches t WHERE t.env=$1 AND t.occurred<=now()-make_interval(hours => $2)
+ AND t.occurred<=now()-make_interval(hours => coalesce(
+ (SELECT (s.body->>'window_days')::int*24 FROM beacon_settings s WHERE s.app=t.app AND s.env=t.env),$2))`, env, least)
+	if err != nil {
+		return err
+	}
+	_, err = s.db(ctx).Exec(ctx, `UPDATE beacon_delivery SET due=NULL WHERE env=$1 AND due IS NOT NULL AND occurred<=now()-make_interval(hours => $2)`, env, least)
 	return err
 }

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,10 @@ func (a stubAuth) Authenticate(r *http.Request) (campaign.Identity, error) {
 
 type memStore struct {
 	pingErr        error
+	settings       map[string]campaign.SavedSettings
+	settingsErr    error
+	changes        []campaign.SettingsChange
+	using          []campaign.Campaign
 	enrollments    map[string]campaign.EnrollmentBinding
 	resources      map[string]map[campaign.ResourceKind]map[string]any
 	existing       map[string]campaign.ExistingResource
@@ -53,6 +58,7 @@ type memStore struct {
 
 func newMemStore() *memStore {
 	return &memStore{
+		settings:    map[string]campaign.SavedSettings{},
 		enrollments: map[string]campaign.EnrollmentBinding{},
 		resources:   map[string]map[campaign.ResourceKind]map[string]any{},
 		existing:    map[string]campaign.ExistingResource{},
@@ -120,11 +126,11 @@ func (m *memStore) RecordTouchAndRedirect(context.Context, string, string, strin
 	m.touchRecorded++
 	return nil
 }
-func (m *memStore) FindActiveTouchApp(context.Context, string, string) (string, error) {
+func (m *memStore) FindTouch(context.Context, string, string) (string, time.Duration, error) {
 	if m.activeTouchApp == "" {
-		return "", campaign.ErrUnavailable
+		return "", 0, campaign.ErrUnavailable
 	}
-	return m.activeTouchApp, nil
+	return m.activeTouchApp, 0, nil
 }
 func (m *memStore) RecordEventDelivery(context.Context, string, string, string, string) error {
 	return nil
@@ -132,10 +138,12 @@ func (m *memStore) RecordEventDelivery(context.Context, string, string, string, 
 func (m *memStore) UpsertShare(_ context.Context, code, _, _ string) (string, error) {
 	return code, nil
 }
-func (m *memStore) BindTouch(context.Context, string, string, string, string) error { return nil }
-func (m *memStore) ForgetUser(context.Context, string, string, string) error        { return nil }
-func (m *memStore) DeleteUser(context.Context, string, string, string) error        { return nil }
-func (m *memStore) RecordConversionDelivery(context.Context, string, string, string, string, string, time.Time, string) error {
+func (m *memStore) BindTouch(context.Context, string, string, string, string, time.Duration) error {
+	return nil
+}
+func (m *memStore) ForgetUser(context.Context, string, string, string) error { return nil }
+func (m *memStore) DeleteUser(context.Context, string, string, string) error { return nil }
+func (m *memStore) RecordConversionDelivery(context.Context, campaign.App, string, string, string, string, time.Time) error {
 	return nil
 }
 func (m *memStore) LeaseDelivery(context.Context, string, string) (campaign.Delivery, bool, error) {
@@ -148,6 +156,39 @@ func (m *memStore) Funnel(context.Context, campaign.App, campaign.FunnelQuery) (
 }
 func (m *memStore) Deliver(context.Context, campaign.App, string, campaign.Delivery) error {
 	return nil
+}
+
+func (m *memStore) Settings(_ context.Context, appID, _ string) (campaign.SavedSettings, bool, error) {
+	s, ok := m.settings[appID]
+	return s, ok, m.settingsErr
+}
+
+func (m *memStore) LockSettings(context.Context, string, string, bool) error { return nil }
+
+func (m *memStore) SaveSettings(_ context.Context, appID, _ string, c campaign.SettingsChange) error {
+	m.settings[appID] = campaign.SavedSettings{Settings: c.After, Revision: c.Revision, UpdatedBy: c.Actor, UpdatedAt: c.ChangedAt}
+	m.changes = append([]campaign.SettingsChange{c}, m.changes...)
+	return nil
+}
+
+func (m *memStore) SettingsChanges(_ context.Context, _, _ string, before int64, limit int) ([]campaign.SettingsChange, error) {
+	var out []campaign.SettingsChange
+	for _, c := range m.changes {
+		if c.Revision < before && len(out) < limit {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStore) CampaignsUsing(_ context.Context, _, _ string, destinations []string) ([]campaign.Campaign, error) {
+	var out []campaign.Campaign
+	for _, c := range m.using {
+		if slices.Contains(destinations, c.Destination) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func setupAPI(t *testing.T) (*memStore, http.Handler) {
@@ -188,6 +229,7 @@ func setupAPI(t *testing.T) (*memStore, http.Handler) {
 		Config:      cfg,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Traffic:     store,
 		Delivery:    store,
 		Tx:          store,
@@ -198,11 +240,13 @@ func setupAPI(t *testing.T) (*memStore, http.Handler) {
 		Config:      cfg,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Health:      store,
 		Analytics:   store,
 	})
 	auth := stubAuth{tokens: map[string]campaign.Identity{
 		"Bearer op":   {AppID: "demo", UserID: "u-op", Roles: []string{"beacon_admin"}},
+		"Bearer set":  {AppID: "demo", UserID: "u-set", Roles: []string{"beacon_admin", "beacon_settings"}},
 		"Bearer prov": {AppID: "ops", UserID: "u-prov", Roles: []string{"provision"}},
 		"Bearer user": {AppID: "demo", UserID: "u-1"},
 	}}
@@ -329,4 +373,40 @@ func TestHTTPPortRoutesAndContracts(t *testing.T) {
 	if w := doReq(h, http.MethodPost, "/v1/admin/enrollments?app_id=shop", "Bearer prov", `{"app_id":"shop"}`, nil); w.Code != 200 {
 		t.Fatalf("POST enrollments = %d %s", w.Code, w.Body.String())
 	}
+}
+
+func TestSettingsOverHTTP(t *testing.T) {
+	store, h := setupAPI(t)
+	const path = "/v1/admin/settings?app_id=demo&env=prod"
+	const page = "https://www.example.org/start"
+	body := func(revision string) string {
+		return `{"destinations":["https://www.example.org/new"],"attribution":"first","window_days":7,"events":["landing"],"conversions":[],"revision":"` + revision + `"}`
+	}
+	expect := func(method, path, auth, body string, code int, contains string) {
+		t.Helper()
+		w := doReq(h, method, path, auth, body, nil)
+		if w.Code != code || !strings.Contains(w.Body.String(), contains) {
+			t.Fatalf("%s %s as %s = %d %s, want %d with %s", method, path, auth, w.Code, w.Body, code, contains)
+		}
+	}
+	expect("GET", path, "Bearer user", "", 403, "forbidden")
+	expect("GET", path, "Bearer op", "", 200, `"revision":"0","saved":false,"editable":false`)
+	expect("GET", path, "Bearer set", "", 200, `"window_days":30`)
+	expect("POST", path, "Bearer op", body("0"), 403, "forbidden")
+	expect("POST", "/v1/admin/settings?app_id=demo&env=dev", "Bearer set", body("0"), 403, "forbidden")
+	expect("POST", path, "Bearer set", body(""), 400, "invalid request")
+	expect("POST", path, "Bearer set", `{"surprise":1}`, 400, "invalid request")
+
+	store.using = []campaign.Campaign{{Resource: campaign.Resource{ID: "c1", Name: "Spring"}, Destination: page}}
+	expect("POST", path, "Bearer set", body("0"), 409, `"campaigns":[{"id":"c1","name":"Spring","destination":"`+page+`"}]`)
+	store.using = nil
+	expect("POST", path, "Bearer set", body("0"), 200, `"revision":"1","saved":true,"editable":true,"updated_by":"u-set"`)
+	expect("POST", path, "Bearer set", body("0"), 409, "changed by someone else")
+	expect("GET", "/v1/admin/settings/changes?app_id=demo&env=prod", "Bearer op", "", 200, `"actor":"u-set"`)
+	expect("GET", "/v1/admin/settings/changes?app_id=demo&env=prod&cursor=x", "Bearer op", "", 400, "invalid request")
+	expect("GET", "/v1/admin/operator", "Bearer op", "", 200, `"window_days":7`)
+
+	// A database that is down is no refusal, which a backend would not retry.
+	store.settingsErr = errors.New("down")
+	expect("POST", "/internal/v1/apps/demo/conversions", "Bearer "+strings.Repeat("k", 32), `{}`, 503, "service unavailable")
 }

@@ -58,6 +58,11 @@ type App struct {
 	Conversions          []string `toml:"conversions"`
 	Events               []string `toml:"events"`
 	Attribution          string   `toml:"attribution"`
+	// SettingsRole is what it takes, on top of AdminRole and in the same
+	// audience, to change the app's Settings at run time.
+	SettingsRole string `toml:"settings_role"`
+	// WindowDays is set by Settings only; zero is DefaultWindowDays.
+	WindowDays int `toml:"-"`
 }
 
 // EnrollmentBinding records the management delegation bound to an activated
@@ -90,6 +95,7 @@ type OperatorInfo struct {
 	Destinations []string `json:"destinations"`
 	Events       []string `json:"events"`
 	Attribution  string   `json:"attribution,omitempty"`
+	WindowDays   int      `json:"window_days,omitempty"`
 	CanEnroll    bool     `json:"can_enroll,omitempty"`
 }
 
@@ -152,11 +158,15 @@ func (cfg *Config) Validate() error {
 		if a.AdminRole == "" {
 			a.AdminRole = "beacon_admin"
 		}
+		if a.SettingsRole == "" {
+			a.SettingsRole = "beacon_settings"
+		}
 		if a.Attribution == "" {
 			a.Attribution = "last"
 		}
-		if !ValidAppID(a.ID) || !ValidAppID(a.AdminApp) || !SafeURL(a.PublicURL, false) || len(a.Destinations) == 0 ||
-			!strings.HasPrefix(a.MastKey, "mk_") || len(a.ConversionKey) < 32 || (a.Attribution != "last" && a.Attribution != "first") {
+		if !ValidAppID(a.ID) || !ValidAppID(a.AdminApp) || !SafeURL(a.PublicURL, false) ||
+			!strings.HasPrefix(a.MastKey, "mk_") || len(a.ConversionKey) < 32 ||
+			!validRules(a.Destinations, a.Attribution, a.Events, a.Conversions) {
 			return ErrInvalid
 		}
 		if e.AdminApp != "" && (e.AdminApp == a.ID || e.AdminApp == a.AdminApp && e.Role == a.AdminRole) {
@@ -171,16 +181,6 @@ func (cfg *Config) Validate() error {
 				}
 			}
 			if other.ID == a.ID || other.ConversionKey == a.ConversionKey || other.MastKey == a.MastKey {
-				return ErrInvalid
-			}
-		}
-		for _, dst := range a.Destinations {
-			if !SafeURL(dst, false) {
-				return ErrInvalid
-			}
-		}
-		for _, n := range slices.Concat(a.Events, a.Conversions) {
-			if !ValidEventName(n) || n == "redirect" || n == "login" || slices.Contains(a.Events, n) && slices.Contains(a.Conversions, n) {
 				return ErrInvalid
 			}
 		}
@@ -242,7 +242,7 @@ func (a App) AllowsConversion(event string) bool {
 	return slices.Contains(a.Conversions, event)
 }
 
-// AllowsDestination reports whether dst is in the app's configured destination allowlist.
+// AllowsDestination reports whether dst is in the app's destination allowlist.
 func (a App) AllowsDestination(dst string) bool {
 	return slices.Contains(a.Destinations, dst)
 }

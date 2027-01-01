@@ -23,6 +23,9 @@ type recordConversionHandler struct {
 
 func (h recordConversionHandler) Handle(ctx context.Context, cmd RecordConversionCmd) (struct{}, error) {
 	a, err := h.resolver.resolveApp(ctx, cmd.AppID)
+	if err != nil && !campaign.IsRefusal(err) {
+		return struct{}{}, err
+	}
 	if err != nil || !a.CheckConversionKey(cmd.AuthHeader) {
 		return struct{}{}, campaign.ErrUnauthorized
 	}
@@ -30,8 +33,8 @@ func (h recordConversionHandler) Handle(ctx context.Context, cmd RecordConversio
 		return struct{}{}, err
 	}
 	return struct{}{}, h.traffic.RecordConversionDelivery(
-		ctx, a.ID, h.resolver.cfg.Env,
+		ctx, a, h.resolver.cfg.Env,
 		cmd.Fact.DeliveryID(), cmd.Fact.Event, cmd.Fact.Subject,
-		cmd.Fact.Occurred, a.Attribution,
+		cmd.Fact.Occurred,
 	)
 }

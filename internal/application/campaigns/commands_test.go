@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,11 @@ type fakeStore struct {
 	txCalls    int
 	txCommits  int
 	txRollback int
+
+	settings    map[string]campaign.SavedSettings
+	settingsErr error
+	changes     []campaign.SettingsChange
+	using       []campaign.Campaign
 
 	enrollments map[string]campaign.EnrollmentBinding
 	resources   map[string]map[campaign.ResourceKind]map[string]any
@@ -43,11 +49,13 @@ type fakeStore struct {
 	recordedDims  map[string]string
 
 	activeTouchApp string
+	activeTouchAge time.Duration
 	activeTouchErr error
 	trackedEvents  []string
 
 	shareCode   string
 	boundTouch  string
+	boundWithin time.Duration
 	forgotten   []string
 	deleted     []string
 	conversions []string
@@ -67,6 +75,7 @@ type fakeStore struct {
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
+		settings:    map[string]campaign.SavedSettings{},
 		enrollments: map[string]campaign.EnrollmentBinding{},
 		resources:   map[string]map[campaign.ResourceKind]map[string]any{},
 		existing:    map[string]campaign.ExistingResource{},
@@ -213,8 +222,8 @@ func (f *fakeStore) RecordTouchAndRedirect(_ context.Context, touch, anon, _, _ 
 	return nil
 }
 
-func (f *fakeStore) FindActiveTouchApp(context.Context, string, string) (string, error) {
-	return f.activeTouchApp, f.activeTouchErr
+func (f *fakeStore) FindTouch(context.Context, string, string) (string, time.Duration, error) {
+	return f.activeTouchApp, f.activeTouchAge, f.activeTouchErr
 }
 
 func (f *fakeStore) RecordEventDelivery(_ context.Context, _, _, event, platform string) error {
@@ -230,8 +239,8 @@ func (f *fakeStore) UpsertShare(_ context.Context, code, _, _ string) (string, e
 	return code, nil
 }
 
-func (f *fakeStore) BindTouch(_ context.Context, _, _, touch, subject string) error {
-	f.boundTouch = touch + ":" + subject
+func (f *fakeStore) BindTouch(_ context.Context, _, _, touch, subject string, window time.Duration) error {
+	f.boundTouch, f.boundWithin = touch+":"+subject, window
 	return nil
 }
 
@@ -245,8 +254,8 @@ func (f *fakeStore) DeleteUser(_ context.Context, appID, _, subject string) erro
 	return nil
 }
 
-func (f *fakeStore) RecordConversionDelivery(_ context.Context, appID, _, deliveryID, event, subject string, _ time.Time, attr string) error {
-	f.conversions = append(f.conversions, appID+":"+deliveryID+":"+event+":"+subject+":"+attr)
+func (f *fakeStore) RecordConversionDelivery(_ context.Context, app campaign.App, _, deliveryID, event, subject string, _ time.Time) error {
+	f.conversions = append(f.conversions, app.ID+":"+deliveryID+":"+event+":"+subject+":"+app.Attribution+":"+app.Window().String())
 	return nil
 }
 
@@ -295,6 +304,39 @@ func (f *fakeStore) Deliver(_ context.Context, _ campaign.App, _ string, d campa
 	}
 	f.delivered = append(f.delivered, d)
 	return nil
+}
+
+func (f *fakeStore) Settings(_ context.Context, appID, _ string) (campaign.SavedSettings, bool, error) {
+	s, ok := f.settings[appID]
+	return s, ok, f.settingsErr
+}
+
+func (f *fakeStore) LockSettings(context.Context, string, string, bool) error { return nil }
+
+func (f *fakeStore) SaveSettings(_ context.Context, appID, _ string, c campaign.SettingsChange) error {
+	f.settings[appID] = campaign.SavedSettings{Settings: c.After, Revision: c.Revision, UpdatedBy: c.Actor, UpdatedAt: c.ChangedAt}
+	f.changes = append([]campaign.SettingsChange{c}, f.changes...)
+	return nil
+}
+
+func (f *fakeStore) SettingsChanges(_ context.Context, _, _ string, before int64, limit int) ([]campaign.SettingsChange, error) {
+	var out []campaign.SettingsChange
+	for _, c := range f.changes {
+		if c.Revision < before && len(out) < limit {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) CampaignsUsing(_ context.Context, _, _ string, destinations []string) ([]campaign.Campaign, error) {
+	var out []campaign.Campaign
+	for _, c := range f.using {
+		if slices.Contains(destinations, c.Destination) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func testConfig() campaign.Config {
@@ -355,6 +397,7 @@ func testHarness() (*fakeStore, *Commands, *Queries, time.Time) {
 		Config:      cfg,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Traffic:     store,
 		Delivery:    store,
 		Tx:          store,
@@ -367,6 +410,7 @@ func testHarness() (*fakeStore, *Commands, *Queries, time.Time) {
 		Config:      cfg,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Health:      store,
 		Analytics:   store,
 	})

@@ -32,12 +32,12 @@ func (r appResolver) invitationAccess(ctx context.Context, c InvitationAccess, a
 	if c.Operator != nil {
 		switch action {
 		case "issue", "list", "revoke", "redemptions":
-			return r.authorizeAdmin(ctx, *c.Operator, c.AppID, c.Env)
+			return r.manage(ctx, *c.Operator, c.AppID, c.Env)
 		default:
 			return campaign.App{}, campaign.ErrForbidden
 		}
 	}
-	a, err := r.resolveApp(ctx, c.AppID)
+	a, err := r.enabledApp(ctx, c.AppID)
 	if err != nil {
 		return campaign.App{}, err
 	}

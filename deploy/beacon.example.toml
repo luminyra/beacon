@@ -13,7 +13,10 @@ url = ""
 id = "example"
 admin_app = "example"
 admin_role = "beacon_admin"
+# Whoever has this role too may change the four rules below in Deck.
+settings_role = "beacon_settings"
 public_url = "https://go.example.org"
+# These hold until somebody saves settings in Deck, which then replace them all.
 destinations = ["https://www.example.org/", "https://app.example.org/welcome"]
 attribution = "last"
 events = ["landing", "download", "first_open"]

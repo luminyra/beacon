@@ -58,6 +58,9 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 		"GET /v1/admin/catalog":                    s.catalog,
 		"GET /v1/admin/summary":                    s.summary,
 		"GET /v1/admin/state":                      s.state,
+		"GET /v1/admin/settings":                   s.settings,
+		"POST /v1/admin/settings":                  s.saveSettings,
+		"GET /v1/admin/settings/changes":           s.settingsChanges,
 		"POST /v1/admin/{action}":                  s.adminAction,
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
@@ -67,8 +70,15 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 			if r.PathValue("action") == "import" && r.PathValue("app") != "" {
 				limit = 4 << 20
 			}
+			if route == "POST /v1/admin/settings" {
+				limit = 256 << 10
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if err := fn(w, r); err != nil {
+				if inUse, ok := errors.AsType[*campaign.DestinationInUseError](err); ok {
+					_ = respond(w, http.StatusConflict, destinationInUse(inUse))
+					return
+				}
 				status, msg := mapError(err)
 				if status == http.StatusServiceUnavailable {
 					slog.Error("request failed", "route", route, "type", campaigns.ErrorType(err))

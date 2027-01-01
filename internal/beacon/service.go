@@ -62,6 +62,7 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 		Invitations: store,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Health:      store,
 		Analytics:   mastClient,
 	})
@@ -70,6 +71,7 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 		Invitations: store,
 		Resources:   store,
 		Enrollments: store,
+		Settings:    store,
 		Traffic:     store,
 		Delivery:    store,
 		Tx:          store,
