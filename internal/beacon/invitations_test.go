@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,6 +117,62 @@ func TestInvitationImportAndQuota(t *testing.T) {
 	request("POST", api+"revokeAll", service, obj{"inviterId": "alice"}, 200)
 	request("POST", api+"issue", service, obj{"inviterId": "alice"}, 200)
 	request("POST", api+"confirm", ward, obj{"reservationId": r["reservationId"], "userId": "carol"}, 200)
+}
+
+func TestInviteesOfAnInviter(t *testing.T) {
+	srv := newTestServer(t)
+	type obj = map[string]any
+	const api = "/internal/v1/apps/demo/invitations/"
+	ward, service := "Bearer "+srv.app.InvitationKey, "Bearer "+srv.app.InvitationServiceKey
+	invitees := func(inviter, cursor string, limit int) (users []string, next string) {
+		t.Helper()
+		page := srv.request("POST", api+"invitees", service, obj{"inviterId": inviter, "limit": limit, "cursor": cursor}, 200)
+		for _, v := range page["items"].([]any) {
+			item := v.(obj)
+			if item["inviteId"] == "" || item["confirmedAt"] == nil {
+				t.Fatalf("incomplete: %v", item)
+			}
+			users = append(users, item["userId"].(string))
+		}
+		return users, page["nextCursor"].(string)
+	}
+	hold := func(code, user string) any {
+		t.Helper()
+		return srv.request("POST", api+"reserve", ward, obj{"code": code, "requestId": user}, 200)["reservationId"]
+	}
+	issue := func(inviter string) string {
+		t.Helper()
+		return srv.request("POST", api+"issue", service, obj{"inviterId": inviter, "maxUses": 5}, 200)["code"].(string)
+	}
+	first, second, other := issue("alice"), issue("alice"), issue("eve")
+	for _, v := range [][2]string{{first, "bob"}, {second, "carol"}, {first, "dan"}, {other, "mallory"}} {
+		srv.request("POST", api+"confirm", ward, obj{"reservationId": hold(v[0], v[1]), "userId": v[1]}, 200)
+	}
+	hold(first, "undecided")
+	// The same moment twice: pages must not lose or repeat anybody.
+	if _, err := srv.service.db.Exec(t.Context(), "UPDATE beacon_reservations SET confirmed_at='2027-01-02T03:04:05Z' WHERE subject IN ('bob','carol')"); err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for cursor := ""; ; {
+		users, next := invitees("alice", cursor, 1)
+		all = append(all, users...)
+		if cursor = next; next == "" {
+			break
+		}
+	}
+	if len(all) != 3 || !slices.Contains(all, "bob") || !slices.Contains(all, "carol") || !slices.Contains(all, "dan") {
+		t.Fatalf("got %v", all)
+	}
+	if _, err := srv.service.db.Exec(t.Context(), "UPDATE beacon_reservations SET subject=NULL WHERE subject='dan'"); err != nil {
+		t.Fatal(err)
+	}
+	if users, _ := invitees("alice", "", 50); len(users) != 2 || slices.Contains(users, "dan") {
+		t.Fatalf("deleted account: %v", users)
+	}
+	srv.request("POST", api+"invitees", ward, obj{"inviterId": "alice"}, 401)
+	srv.request("POST", api+"invitees", service, obj{}, 400)
+	srv.request("POST", api+"invitees", service, obj{"inviterId": "alice", "cursor": "x"}, 400)
 }
 
 // invitee drives one single-use code as Ward does.

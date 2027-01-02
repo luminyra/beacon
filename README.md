@@ -311,6 +311,10 @@ and admin privileges from authenticated server state.
   Defaults are one use and 72 hours, with a one-hour minimum. Standard
   issuers have at most 20 open invitations, 10 uses each and seven days.
 - `list` takes `inviterId`, optional `limit` and `cursor`.
+- `invitees` takes `inviterId`, optional `limit` and `cursor`. It returns
+  `inviteId`, `userId` and `confirmedAt` of each account that registered with an
+  invitation of that inviter, the latest first. Deleted accounts are left out,
+  so there can be fewer than `usedCount` says.
 - `check` takes `code` and returns metadata even for inactive codes. Only
   a successful Ward reservation and confirmation grant admission.
 - `redeemed` takes `userId` and returns the reservation identity, confirmed or

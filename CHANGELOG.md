@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- The internal action `invitees` returns who registered with the invitations of an inviter, and when, for the application service key.
+- clients: `Invitees` in the Go invitation client.
+
 ## [0.8.0] - 2027-01-01
 
 Released as `v0.8.0`.

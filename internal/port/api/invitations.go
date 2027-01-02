@@ -53,6 +53,11 @@ func (s *server) invitationInternal(w http.ResponseWriter, r *http.Request) erro
 		body = &c.Import
 	case "list":
 		body = &c.Filter
+	case "invitees":
+		body = &struct {
+			InviterID, Cursor *string
+			Limit             *int
+		}{&c.Filter.InviterID, &c.Filter.Cursor, &c.Filter.Limit}
 	case "reserve":
 		c.Key = r.Header.Get("Idempotency-Key")
 		body = &struct{ Code, RequestID *string }{&c.Code, &c.RequestID}
@@ -82,7 +87,7 @@ func (s *server) invitationResult(w http.ResponseWriter, r *http.Request, c camp
 	var out any
 	var err error
 	switch c.Action {
-	case "check", "redeemed", "list", "redemptions":
+	case "check", "redeemed", "list", "redemptions", "invitees":
 		out, err = s.queries.Invitation(r.Context(), c)
 	default:
 		out, err = s.commands.Invitation.Handle(r.Context(), c)

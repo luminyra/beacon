@@ -98,6 +98,18 @@ type Redemption struct {
 	ConfirmedAt   *time.Time `json:"confirmedAt,omitempty"`
 }
 
+// Invitee is a user who registered with an invitation.
+type Invitee struct {
+	InviteID    string    `json:"inviteId"`
+	UserID      string    `json:"userId"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
+}
+
+type InviteePage struct {
+	Items      []Invitee `json:"items"`
+	NextCursor string    `json:"nextCursor"`
+}
+
 type InvitePage struct {
 	Items      []Invite `json:"items"`
 	NextCursor string   `json:"nextCursor"`
@@ -189,6 +201,16 @@ type ListFilter struct {
 func (c *Client) ListWithFilter(ctx context.Context, f ListFilter) (InvitePage, error) {
 	var out InvitePage
 	err := c.call(ctx, "list", f, &out, c.serviceKey)
+	return out, err
+}
+
+// Invitees returns who registered with the invitations of inviterID, the latest
+// first, without deleted accounts. It takes Beacon v0.9.0. The cursor is an
+// opaque value returned by the previous page. A zero limit lets Beacon apply
+// its default.
+func (c *Client) Invitees(ctx context.Context, inviterID string, limit int, cursor string) (InviteePage, error) {
+	var out InviteePage
+	err := c.call(ctx, "invitees", map[string]any{"inviterId": inviterID, "limit": limit, "cursor": cursor}, &out, c.serviceKey)
 	return out, err
 }
 

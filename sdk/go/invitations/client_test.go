@@ -39,6 +39,13 @@ func TestInvitationActions(t *testing.T) {
 			}
 			io.WriteString(w, `{"items":[{"id":"inv"}],"nextCursor":"more"}`)
 			return
+		case "invitees":
+			var f ListFilter
+			if json.NewDecoder(r.Body).Decode(&f) != nil || f.InviterID != "u" || f.Limit != 2 || f.Cursor != "next" {
+				t.Error("invitees body")
+			}
+			io.WriteString(w, `{"items":[{"inviteId":"inv","userId":"bob","confirmedAt":"2027-01-02T03:04:05Z"}],"nextCursor":"more"}`)
+			return
 		case "confirm", "release", "revoke", "revokeAll":
 		default:
 			t.Errorf("unexpected action %q", action)
@@ -91,6 +98,10 @@ func TestInvitationActions(t *testing.T) {
 	page, err := s.ListWithFilter(ctx, ListFilter{InviterID: "u", BatchID: "b", Limit: 2, Cursor: "next"})
 	if err != nil || len(page.Items) != 1 || page.NextCursor != "more" {
 		t.Fatalf("list: %+v %v", page, err)
+	}
+	joined, err := s.Invitees(ctx, "u", 2, "next")
+	if err != nil || len(joined.Items) != 1 || joined.Items[0].UserID != "bob" || joined.Items[0].ConfirmedAt.IsZero() || joined.NextCursor != "more" {
+		t.Fatalf("invitees: %+v %v", joined, err)
 	}
 }
 

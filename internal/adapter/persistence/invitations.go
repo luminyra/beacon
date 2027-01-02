@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,48 @@ func (s *Store) Redemptions(ctx context.Context, k scope, id string, f campaign.
 			return page, err
 		}
 		page.Items = append(page.Items, item)
+	}
+	return page, rows.Err()
+}
+
+// Invitees lists who registered with an invitation of f.InviterID, the latest
+// first. Deleted accounts are left out. The cursor holds the time and the
+// reservation of the last row.
+func (s *Store) Invitees(ctx context.Context, k scope, f campaign.InviteFilter) (campaign.InvitationPage[campaign.Invitee], error) {
+	page := campaign.InvitationPage[campaign.Invitee]{Items: []campaign.Invitee{}}
+	var before *time.Time
+	var beforeID string
+	if f.Cursor != "" {
+		at, id, _ := strings.Cut(f.Cursor, ".")
+		micros, err := strconv.ParseInt(at, 10, 64)
+		if err != nil || id == "" {
+			return page, campaign.ErrInvalid
+		}
+		t := time.UnixMicro(micros).UTC()
+		before, beforeID = &t, id
+	}
+	rows, err := s.db(ctx).Query(ctx, `SELECT r.id,r.invite_id,r.subject,r.confirmed_at FROM beacon_invitations i
+ JOIN beacon_reservations r ON (r.app,r.env,r.invite_id)=(i.app,i.env,i.id)
+ WHERE i.app=$1 AND i.env=$2 AND i.inviter=$3 AND r.confirmed_at IS NOT NULL AND r.subject IS NOT NULL
+ AND ($4::timestamptz IS NULL OR (r.confirmed_at,r.id)<($4,$5)) ORDER BY r.confirmed_at DESC,r.id DESC LIMIT $6`,
+		k.App, k.Env, f.InviterID, before, beforeID, f.Limit+1)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	var last string
+	for rows.Next() {
+		if len(page.Items) == f.Limit {
+			page.NextCursor = last
+			break
+		}
+		var id string
+		var item campaign.Invitee
+		if err := rows.Scan(&id, &item.InviteID, &item.UserID, &item.ConfirmedAt); err != nil {
+			return page, err
+		}
+		page.Items = append(page.Items, item)
+		last = strconv.FormatInt(item.ConfirmedAt.UnixMicro(), 10) + "." + id
 	}
 	return page, rows.Err()
 }

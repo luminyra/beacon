@@ -20,6 +20,7 @@ type InvitationStore interface {
 	CheckInvitation(context.Context, campaign.InvitationScope, string) (campaign.Invitation, error)
 	Invitations(context.Context, campaign.InvitationScope, campaign.InviteFilter) (campaign.InvitationPage[campaign.Invitation], error)
 	Redemptions(context.Context, campaign.InvitationScope, string, campaign.InviteFilter) (campaign.InvitationPage[campaign.Redemption], error)
+	Invitees(context.Context, campaign.InvitationScope, campaign.InviteFilter) (campaign.InvitationPage[campaign.Invitee], error)
 	Redeemed(context.Context, campaign.InvitationScope, string) (campaign.Reservation, error)
 }
 
@@ -45,7 +46,7 @@ func (r appResolver) invitationAccess(ctx context.Context, c InvitationAccess, a
 	switch action {
 	case "reserve", "confirm", "release":
 		service = false
-	case "issue", "list", "revoke", "revokeAll", "import", "check", "redeemed":
+	case "issue", "list", "revoke", "revokeAll", "import", "check", "redeemed", "invitees":
 	default:
 		return campaign.App{}, campaign.ErrUnavailable
 	}
@@ -98,6 +99,11 @@ func (q *Queries) Invitation(ctx context.Context, c InvitationRequest) (any, err
 		return q.invitations.Invitations(ctx, k, f)
 	case "redemptions":
 		return q.invitations.Redemptions(ctx, k, c.ID, f)
+	case "invitees":
+		if !validID(f.InviterID) {
+			return nil, campaign.ErrInvalid
+		}
+		return q.invitations.Invitees(ctx, k, f)
 	case "redeemed":
 		if !validID(c.UserID) {
 			return nil, campaign.ErrInvalid

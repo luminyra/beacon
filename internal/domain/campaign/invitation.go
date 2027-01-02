@@ -77,6 +77,13 @@ type Redemption struct {
 	ExpiresAt     time.Time  `json:"expiresAt"`
 	ConfirmedAt   *time.Time `json:"confirmedAt,omitempty"`
 }
+
+// Invitee is a user who registered with an invitation.
+type Invitee struct {
+	InviteID    string    `json:"inviteId"`
+	UserID      string    `json:"userId"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
+}
 type InvitationPage[T any] struct {
 	Items      []T    `json:"items"`
 	NextCursor string `json:"nextCursor"`

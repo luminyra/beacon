@@ -9,7 +9,7 @@ See [the Go SDK](../README.md) for local installation. This package follows the
 
 The client keeps admission and service credentials separate. Admission
 operations are `Reserve`, `Confirm` and `Release`. Service operations are
-`Issue`, `List`, `ListWithFilter`, `Import`, `Check`, `Redeemed`, `Revoke` and `RevokeAll`. Credentials are sent
+`Issue`, `List`, `ListWithFilter`, `Invitees`, `Import`, `Check`, `Redeemed`, `Revoke` and `RevokeAll`. Credentials are sent
 only in the `Authorization` header and are never included in URLs or errors.
 
 ```go
@@ -29,7 +29,7 @@ return client.Confirm(ctx, reservation.ReservationID, userID)
 
 | Credential | Operations | Purpose |
 | --- | --- | --- |
-| `ServiceKey` | `Issue`, `List`, `ListWithFilter`, `Import`, `Check`, `Redeemed`, `Revoke`, `RevokeAll` | Application-service management and lookup |
+| `ServiceKey` | `Issue`, `List`, `ListWithFilter`, `Invitees`, `Import`, `Check`, `Redeemed`, `Revoke`, `RevokeAll` | Application-service management and lookup |
 | `AdmissionKey` | `Reserve`, `Confirm`, `Release` | Registration admission and reservation lifecycle |
 
 `requestID` must be stable for one signup attempt. A successful reservation
