@@ -164,6 +164,7 @@ by its deployment configuration.
 | GET /v1/admin/catalog | One page of the requested kind in app_id and env, with related campaigns, placements and channels referenced by the page. |
 | POST /v1/admin/{kind} | Full object for campaigns, channels, placements or links. Omit id to create. Requires app_id and env. See [saving](#saving-catalog-objects) for retries and concurrent changes. |
 | POST /v1/admin/funnel | Report for app_id and env. Body contains startTime, endTime, steps, optional campaign, channel, placement, link, referral and attribution. |
+| POST /console/mcp | The admin operations as [tools for an AI](#operate-from-an-ai). |
 
 For catalog pages, pass `kind` (campaigns, channels, placements or links) and
 optionally `q` for a case-insensitive substring of the name or ID. The ID
@@ -214,6 +215,20 @@ invitations the user issued and removes the user from them and from the record
 of the invitation they redeemed, whose use stays spent.
 Delivery is signature verified and idempotent. Enable Mast's Ward deletion
 consumer separately for historical events.
+
+### Operate from an AI
+
+`/console/mcp` serves what Deck does here as tools of the
+[Model Context Protocol](https://modelcontextprotocol.io) (Streamable HTTP,
+without sessions), such as `save_link`, `query_funnel` and `issue_invitations`.
+Deck's [MCP endpoint](https://github.com/luminyra/deck#mcp-operate-deck-from-an-ai)
+calls it at the address of the admin API, so restrict it in the same way. Every
+request, `tools/list` among them, needs the access token of an operator. A call
+is a request to the admin route, with the same roles, checks and errors.
+
+Beacon logs each of them as `console request by an AI`, with the route, the
+status, the operator and the name of the client, and never with arguments or
+results. Requests that only read with `GET` are logged at the debug level.
 
 ## Test
 

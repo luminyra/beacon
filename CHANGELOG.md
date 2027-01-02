@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `/console/mcp` serves the admin API as MCP tools, so that an AI signed in as an operator can do what the operator can do in Deck. It takes the same access tokens and roles. Requests from tools are logged with the operator and the MCP client.
+
 ## [sdk/go 0.2.0] - 2027-01-02
 
 Released as `sdk/go/v0.2.0`.

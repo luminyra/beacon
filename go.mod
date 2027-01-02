@@ -10,6 +10,7 @@ require (
 	github.com/luminyra/cask/postgres v0.2.0
 	github.com/luminyra/codec v0.7.1
 	github.com/luminyra/conf v0.7.0
+	github.com/luminyra/dock v0.3.2-0.20270102154130-1453c1c01ab1
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/srv v0.10.0

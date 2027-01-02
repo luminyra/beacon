@@ -27,19 +27,9 @@ type server struct {
 
 type endpoint func(http.ResponseWriter, *http.Request) error
 
-// NewHandler constructs Beacon's HTTP mux for all public, internal and admin routes.
-func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth Authenticator, deletions http.Handler) http.Handler {
-	s := &server{
-		commands:  commands,
-		queries:   queries,
-		auth:      auth,
-		deletions: deletions,
-	}
-	mux := http.NewServeMux()
-	if s.deletions != nil {
-		mux.Handle("POST /internal/v1/ward", s.deletions)
-	}
-	for route, fn := range map[string]endpoint{
+// routes names every route of the mux but that of Ward's webhook.
+func (s *server) routes() map[string]endpoint {
+	return map[string]endpoint{
 		"GET /v1/admin/invitations":                         s.invitationAdmin,
 		"POST /v1/admin/invitations":                        s.invitationAdmin,
 		"POST /v1/admin/invitations/{id}/revoke":            s.invitationAdmin,
@@ -62,8 +52,25 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 		"POST /v1/admin/settings":                  s.saveSettings,
 		"GET /v1/admin/settings/changes":           s.settingsChanges,
 		"POST /v1/admin/{action}":                  s.adminAction,
-	} {
-		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+	}
+}
+
+// NewHandler constructs Beacon's HTTP mux for all public, internal and admin
+// routes, and serves the admin ones as tools too. version is what MCP clients
+// are told.
+func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth Authenticator, deletions http.Handler, version string) (http.Handler, error) {
+	s := &server{
+		commands:  commands,
+		queries:   queries,
+		auth:      notingAuth{auth},
+		deletions: deletions,
+	}
+	mux := http.NewServeMux()
+	if s.deletions != nil {
+		mux.Handle("POST /internal/v1/ward", s.deletions)
+	}
+	for route, fn := range s.routes() {
+		serve := func(w http.ResponseWriter, r *http.Request) int {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
 			limit := int64(16384)
@@ -77,17 +84,27 @@ func NewHandler(commands *campaigns.Commands, queries *campaigns.Queries, auth A
 			if err := fn(w, r); err != nil {
 				if inUse, ok := errors.AsType[*campaign.DestinationInUseError](err); ok {
 					_ = respond(w, http.StatusConflict, destinationInUse(inUse))
-					return
+					return http.StatusConflict
 				}
 				status, msg := mapError(err)
 				if status == http.StatusServiceUnavailable {
 					slog.Error("request failed", "route", route, "type", campaigns.ErrorType(err))
 				}
 				_ = respond(w, status, map[string]string{"error": msg})
+				return status
 			}
+			return http.StatusOK
+		}
+		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			logAssisted(r, route, func(r *http.Request) int { return serve(w, r) })
 		})
 	}
-	return mux
+	mcp, err := newMCP(mux, version)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle(mcpPath, mcp)
+	return mux, nil
 }
 
 func (s *server) readyz(_ http.ResponseWriter, r *http.Request) error {

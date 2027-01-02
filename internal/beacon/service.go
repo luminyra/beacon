@@ -15,6 +15,7 @@ import (
 	"github.com/luminyra/beacon/internal/application/campaigns"
 	"github.com/luminyra/beacon/internal/domain/campaign"
 	"github.com/luminyra/beacon/internal/port/api"
+	"github.com/luminyra/srv"
 )
 
 // Domain types re-exported at the composition root for cmd/beacon configuration
@@ -89,12 +90,16 @@ func New(ctx context.Context, db *pgxpool.Pool, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	handler, err := api.NewHandler(commands, queries, verifier, deletions, srv.Version())
+	if err != nil {
+		return nil, err
+	}
 	return &Service{
 		cfg:      cfg,
 		db:       db,
 		commands: commands,
 		queries:  queries,
-		handler:  api.NewHandler(commands, queries, verifier, deletions),
+		handler:  handler,
 		worker:   campaigns.NewDeliveryWorker(queries, commands, logger),
 	}, nil
 }

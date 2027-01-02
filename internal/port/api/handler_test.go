@@ -251,7 +251,11 @@ func setupAPI(t *testing.T) (*memStore, http.Handler) {
 		"Bearer user": {AppID: "demo", UserID: "u-1"},
 	}}
 	wardHook := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	return store, NewHandler(cmds, queries, auth, wardHook)
+	h, err := NewHandler(cmds, queries, auth, wardHook, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, h
 }
 
 func doReq(h http.Handler, method, path, auth string, body string, extraHeaders map[string]string) *httptest.ResponseRecorder {
