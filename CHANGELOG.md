@@ -2,10 +2,21 @@
 
 ## [Unreleased]
 
+## [sdk/go 0.2.0] - 2027-01-02
+
+Released as `sdk/go/v0.2.0`.
+
+### Added
+
+- clients: `Invitees` in the Go invitation client. It takes Beacon v0.9.0.
+
+## [0.9.0] - 2027-01-02
+
+Released as `v0.9.0`.
+
 ### Added
 
 - The internal action `invitees` returns who registered with the invitations of an inviter, and when, for the application service key.
-- clients: `Invitees` in the Go invitation client.
 
 ## [0.8.0] - 2027-01-01
 
